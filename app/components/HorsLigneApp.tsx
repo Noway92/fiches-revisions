@@ -150,7 +150,12 @@ export default function HorsLigneApp() {
   function reessayerEnLigne() {
     if (typeof window === "undefined") return;
     const cible = ficheActiveId ? `/fiches/${ficheActiveId}` : cheminDepuis || "/";
-    window.location.assign(new URL(cible, window.location.origin).toString());
+    const urlFinale = new URL(cible, window.location.origin);
+    if (urlFinale.origin !== window.location.origin) {
+      window.location.assign(new URL("/", window.location.origin).toString());
+      return;
+    }
+    window.location.assign(urlFinale.toString());
   }
 
   function ouvrirFiche(id: string) {

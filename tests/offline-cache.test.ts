@@ -105,11 +105,13 @@ describe("lib/hors-ligne", () => {
       cheminRetourValide("/fiches/22222222-2222-4222-8222-222222222222", origin),
     ).toBe("/fiches/22222222-2222-4222-8222-222222222222");
 
-    // Vecteurs open-redirect (backslash, tab/newline, double slash, URL absolue)
+    // Vecteurs open-redirect (backslash, tab/newline, double slash, dot-segment, URL absolue)
     expect(cheminRetourValide("/\\evil.com", origin)).toBeNull();
     expect(cheminRetourValide("/\t/evil.com", origin)).toBeNull();
     expect(cheminRetourValide("/\n/evil.com", origin)).toBeNull();
     expect(cheminRetourValide("//evil.com", origin)).toBeNull();
+    expect(cheminRetourValide("/..//evil.com", origin)).toBeNull();
+    expect(cheminRetourValide("/a/..//evil.com", origin)).toBeNull();
     expect(cheminRetourValide("https://evil.com", origin)).toBeNull();
 
     // Boucles ou routes techniques interdites
@@ -250,16 +252,20 @@ describe("GET /api/hors-ligne", () => {
   });
 
   it("retourne 500 avec Cache-Control: private, no-store en cas d'erreur DB", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(requireUser).mockResolvedValue({
-      ok: true,
-      user: { id: "user-1", email: "user@example.com" } as never,
-      supabase: {} as never,
-    });
-    vi.mocked(listerMatieres).mockRejectedValue(new Error("DB down"));
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      vi.mocked(requireUser).mockResolvedValue({
+        ok: true,
+        user: { id: "user-1", email: "user@example.com" } as never,
+        supabase: {} as never,
+      });
+      vi.mocked(listerMatieres).mockRejectedValue(new Error("DB down"));
 
-    const res = await GET(new NextRequest("http://localhost:3000/api/hors-ligne"));
-    expect(res.status).toBe(500);
-    expect(res.headers.get("cache-control")).toBe("private, no-store");
+      const res = await GET(new NextRequest("http://localhost:3000/api/hors-ligne"));
+      expect(res.status).toBe(500);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+    } finally {
+      consoleSpy.mockRestore();
+    }
   });
 });

@@ -58,7 +58,7 @@ async function precacherCoquilleHorsLigne() {
     const cssTextes = [];
     for (const assetUrl of assets) {
       const reponseAsset = await cacherAssetStatique(cache, assetUrl);
-      if (assetUrl.endsWith(".css")) {
+      if (new URL(assetUrl, self.location.origin).pathname.endsWith(".css")) {
         cssTextes.push({ assetUrl, texte: await reponseAsset.clone().text() });
       }
     }

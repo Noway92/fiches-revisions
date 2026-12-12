@@ -93,6 +93,7 @@ export function cheminRetourValide(valeur: string | null, origin: string): strin
     const parsed = new URL(valeur, origin);
     if (parsed.origin !== origin) return null;
     const path = parsed.pathname;
+    if (!path.startsWith("/") || path.startsWith("//")) return null;
     if (
       path === "/hors-ligne" ||
       path.startsWith("/hors-ligne/") ||
