@@ -1,38 +1,52 @@
-import { BookOpen, LogOut } from "lucide-react";
+import { Database } from "lucide-react";
+import { listerFiches } from "@/lib/db/fiches";
+import { listerMatieres } from "@/lib/db/matieres";
+import { supabase } from "@/lib/supabase";
+import type { FicheListItem, Matiere } from "@/lib/types";
+import BibliothequeClient from "./components/BibliothequeClient";
 
-export default function PageAccueil() {
-  return (
-    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col justify-between px-5 py-8">
-      <header className="flex items-center justify-between border-b border-border pb-4">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent">
-            <BookOpen className="h-5 w-5" aria-hidden="true" />
+export const dynamic = "force-dynamic";
+
+export default async function PageAccueil() {
+  let matieres: Matiere[] = [];
+  let fiches: FicheListItem[] = [];
+  let erreurConfiguration = false;
+
+  try {
+    const db = await supabase();
+    [matieres, fiches] = await Promise.all([
+      listerMatieres(db),
+      listerFiches(db),
+    ]);
+  } catch {
+    erreurConfiguration = true;
+  }
+
+  if (erreurConfiguration) {
+    return (
+      <main className="mx-auto max-w-xl px-4 py-12">
+        <section className="rounded-3xl border border-border bg-surface p-6 text-center shadow-xs">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+            <Database className="h-6 w-6" aria-hidden="true" />
           </span>
-          <h1 className="text-lg font-semibold tracking-tight">Fiches de révision</h1>
-        </div>
+          <h1 className="mt-4 text-lg font-semibold tracking-tight">
+            Base de données en attente de configuration
+          </h1>
+          <p className="mt-2 text-sm leading-relaxed text-text-muted">
+            Impossible de lire les tables <code className="font-mono text-xs text-text">rev_matieres</code> et{" "}
+            <code className="font-mono text-xs text-text">rev_fiches</code>. Vérifiez que la migration{" "}
+            <code className="font-mono text-xs text-text">supabase/schema.sql</code> a bien été exécutée
+            dans Supabase SQL Editor et que les variables d&apos;environnement sont renseignées.
+          </p>
+        </section>
+      </main>
+    );
+  }
 
-        <form action="/auth/deconnexion" method="post">
-          <button
-            type="submit"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-3.5 text-sm font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>Déconnexion</span>
-          </button>
-        </form>
-      </header>
-
-      <section className="my-auto py-12 text-center">
-        <p className="text-sm font-medium text-accent">Socle prêt</p>
-        <h2 className="mt-2 text-2xl font-semibold tracking-tight">Bibliothèque de fiches</h2>
-        <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-text-muted">
-          Authentification Google, PWA et système de design sont actifs. Les matières et fiches arrivent à l&apos;étape suivante.
-        </p>
-      </section>
-
-      <footer className="border-t border-border pt-4 text-center text-xs text-text-muted">
-        Fiches de révision — Accès privé
-      </footer>
-    </main>
+  return (
+    <BibliothequeClient
+      matieresInitiales={matieres}
+      fichesInitiales={fiches}
+    />
   );
 }

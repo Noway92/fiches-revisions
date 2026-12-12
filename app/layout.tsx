@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
+import Nav from "./components/Nav";
 import EnregistrerServiceWorker from "./service-worker";
 
 const fontSans = Plus_Jakarta_Sans({
@@ -17,7 +18,7 @@ const fontMono = JetBrains_Mono({
 });
 
 // Applique le thème sauvegardé avant la première peinture pour éviter tout flash clair/sombre.
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="light"?"light":"dark";}catch(e){document.documentElement.dataset.theme="dark";}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem("theme");var v=t==="light"?"light":"dark";document.documentElement.dataset.theme=v;document.documentElement.style.colorScheme=v;}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.style.colorScheme="dark";}})();`;
 
 export const metadata: Metadata = {
   title: "Fiches de révision",
@@ -45,6 +46,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       </head>
       <body className="bg-bg text-text antialiased">
         <EnregistrerServiceWorker />
+        <Nav />
         {children}
       </body>
     </html>

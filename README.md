@@ -2,13 +2,28 @@
 
 PWA **mobile-first** (Next.js 16, Tailwind CSS v4, Supabase Auth/PostgreSQL) pour consulter, rechercher et enrichir ses fiches de révision personnelles, déployée sur Vercel (`cdg1`).
 
-## Architecture (socle V1)
+## Fonctionnalités actuelles
 
-- **Framework** : Next.js 16 (App Router, rendu dynamique standard), React 19, TypeScript strict, Tailwind CSS v4.
-- **Authentification** : Google OAuth via Supabase Auth (`@supabase/ssr`), protection globale par `proxy.ts` (y compris `/schemas/*` et `/api/*`), liste blanche `EMAILS_AUTORISES` et défense-en-profondeur `requireUser()` sur chaque route API.
-- **Base de données** : tables strictement préfixées `rev_matieres` et `rev_fiches` sur le projet Supabase partagé (`eu-west-3`), avec recherche plein texte français (`tsvector` + index GIN), trigger `mis_a_jour_le` et Row Level Security (RLS).
-- **PWA & thème** : installable sur mobile (manifeste, icônes dynamiques `192`/`512`/`maskable`, service worker limité aux assets statiques), mode sombre par défaut et mode clair « papier » sans flash au chargement.
-- **Isolation des schémas HTML** : en-têtes `Content-Security-Policy` (`sandbox allow-scripts; ...`), `X-Content-Type-Options: nosniff` et `Cache-Control: private, no-store` appliqués sur `/schemas/:path*`.
+- **Bibliothèque mobile-first (`/`)** :
+  - Barre de recherche instantanée combinant filtrage local et recherche plein texte PostgreSQL en français (`tsvector` + `websearch`) sans jamais télécharger `contenu_md` dans la liste.
+  - Ruban horizontal de matières avec compteurs, filtre **Favoris**, filtre par **tags** et bascule favori en 1 geste avec mise à jour optimiste.
+  - Tiroir *bottom-sheet* mobile (modale sur ordinateur) pour créer, renommer, colorer, choisir une icône, réordonner et supprimer les matières (protection `409` si la matière contient encore des fiches).
+  - En-tête compact givré avec respect des *safe areas* iOS, raccourci création et bascule instantanée **Sombre / Clair « papier »** sans flash au chargement.
+- **API protégée (`/api/matieres`, `/api/fiches`)** :
+  - Toutes les routes vérifient `requireUser()` (session Supabase + liste blanche `EMAILS_AUTORISES`), valident les UUID et sanitifient les entrées (`PATCH /api/fiches/[id]` n'accepte jamais `source_hash`, `user_id`, `id` ni `fts`).
+- **Base de données & PWA** :
+  - Tables strictement préfixées `rev_matieres` et `rev_fiches` sur le projet Supabase partagé (`eu-west-3`), avec recherche plein texte français (`fts`), index GIN, trigger `mis_a_jour_le` et Row Level Security (RLS).
+  - PWA installable (manifeste, icônes dynamiques `192`/`512`/`maskable`, service worker limité aux assets statiques).
+  - Isolation des schémas HTML (`/schemas/:path*`) par en-têtes `Content-Security-Policy` (`sandbox allow-scripts; ...`), `X-Content-Type-Options: nosniff` et `Cache-Control: private, no-store`.
+
+## Routes API
+
+| Route | Méthodes | Rôle |
+|---|---|---|
+| `/api/matieres` | `GET`, `POST` | Lister et créer les matières de l'utilisateur |
+| `/api/matieres/[id]` | `PATCH`, `DELETE` | Modifier, réordonner ou supprimer une matière (`409` si non vide) |
+| `/api/fiches` | `GET`, `POST` | Lister/rechercher (`?q=&matiereId=&tag=&favori=1`, sans `contenu_md`) et créer une fiche |
+| `/api/fiches/[id]` | `GET`, `PATCH`, `DELETE` | Lire le détail, modifier (sans toucher `source_hash`) ou supprimer une fiche |
 
 ## Mise en place locale
 
