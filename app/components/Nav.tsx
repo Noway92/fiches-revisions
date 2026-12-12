@@ -3,12 +3,25 @@
 import { BookOpen, LogOut, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import type { FormEvent } from "react";
+import { viderCacheHorsLigne } from "@/lib/cache-hors-ligne";
 import ThemeToggle from "./ThemeToggle";
 
 export default function Nav() {
   const pathname = usePathname();
-  if (pathname === "/connexion" || pathname.startsWith("/connexion/")) {
+  if (
+    pathname === "/connexion" ||
+    pathname.startsWith("/connexion/") ||
+    pathname === "/hors-ligne"
+  ) {
     return null;
+  }
+
+  async function handleDeconnexion(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    await viderCacheHorsLigne();
+    form.submit();
   }
 
   return (
@@ -42,7 +55,7 @@ export default function Nav() {
 
           <ThemeToggle />
 
-          <form action="/auth/deconnexion" method="post">
+          <form action="/auth/deconnexion" method="post" onSubmit={handleDeconnexion}>
             <button
               type="submit"
               aria-label="Se déconnecter"

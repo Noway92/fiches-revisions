@@ -2,7 +2,8 @@
 
 import { BookOpen, AlertCircle } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { viderCacheHorsLigne } from "@/lib/cache-hors-ligne";
 import { supabaseNavigateur } from "@/lib/supabase-navigateur";
 
 const MESSAGES_ERREUR: Record<string, string> = {
@@ -14,6 +15,10 @@ export default function ConnexionClient() {
   const erreur = useSearchParams().get("erreur");
   const [enCours, setEnCours] = useState(false);
   const [probleme, setProbleme] = useState("");
+
+  useEffect(() => {
+    void viderCacheHorsLigne();
+  }, []);
 
   async function seConnecter() {
     setEnCours(true);

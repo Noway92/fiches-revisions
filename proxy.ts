@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { emailAutorise } from "./lib/auth";
 
 function estRoutePublique(pathname: string): boolean {
-  return pathname === "/connexion" || pathname.startsWith("/auth/");
+  return pathname === "/connexion" || pathname === "/hors-ligne" || pathname.startsWith("/auth/");
 }
 
 function refuserRequete(request: NextRequest, email: string | null): NextResponse {

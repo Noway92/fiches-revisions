@@ -5,11 +5,13 @@ import SchemaCard from "./SchemaCard";
 interface MarkdownSegmentsViewProps {
   segments: MarkdownSegment[];
   className?: string;
+  horsLigne?: boolean;
 }
 
 export default function MarkdownSegmentsView({
   segments,
   className = "",
+  horsLigne = false,
 }: MarkdownSegmentsViewProps) {
   return (
     <div className={className}>
@@ -23,6 +25,7 @@ export default function MarkdownSegmentsView({
               key={`schema-${segment.slug}-${index}`}
               slug={segment.slug}
               label={segment.label}
+              horsLigne={horsLigne}
             />
           );
         }

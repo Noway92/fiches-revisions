@@ -3,6 +3,7 @@ import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import type { ReactNode } from "react";
 import "./globals.css";
 import Nav from "./components/Nav";
+import SyncHorsLigne from "./components/SyncHorsLigne";
 import EnregistrerServiceWorker from "./service-worker";
 
 const fontSans = Plus_Jakarta_Sans({
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       </head>
       <body className="bg-bg text-text antialiased">
         <EnregistrerServiceWorker />
+        <SyncHorsLigne />
         <Nav />
         {children}
       </body>

@@ -1,6 +1,6 @@
 "use client";
 
-import { Eye, EyeOff, Layers, Maximize2, X } from "lucide-react";
+import { Eye, EyeOff, Layers, Maximize2, WifiOff, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { estSlugSchemaValide } from "@/lib/schema-slug";
 import {
@@ -12,9 +12,10 @@ import {
 interface SchemaCardProps {
   slug: string;
   label?: string;
+  horsLigne?: boolean;
 }
 
-export default function SchemaCard({ slug, label }: SchemaCardProps) {
+export default function SchemaCard({ slug, label, horsLigne = false }: SchemaCardProps) {
   const theme = useSyncExternalStore(
     abonnerThemeDocument,
     lireThemeDocument,
@@ -60,33 +61,42 @@ export default function SchemaCard({ slug, label }: SchemaCardProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAfficherIci((prev) => !prev)}
-              aria-expanded={afficherIci}
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-bg px-3.5 text-sm font-medium text-text transition-colors hover:bg-surface-hover active:scale-[0.98] sm:flex-initial"
-            >
-              {afficherIci ? (
-                <>
-                  <EyeOff className="h-4 w-4 text-text-muted" aria-hidden="true" />
-                  <span>Masquer</span>
-                </>
-              ) : (
-                <>
-                  <Eye className="h-4 w-4 text-accent" aria-hidden="true" />
-                  <span>Afficher ici</span>
-                </>
-              )}
-            </button>
+            {horsLigne ? (
+              <span className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-bg px-3.5 text-xs font-medium text-text-muted">
+                <WifiOff className="h-4 w-4" aria-hidden="true" />
+                <span>Disponible avec connexion</span>
+              </span>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setAfficherIci((prev) => !prev)}
+                  aria-expanded={afficherIci}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl border border-border bg-bg px-3.5 text-sm font-medium text-text transition-colors hover:bg-surface-hover active:scale-[0.98] sm:flex-initial"
+                >
+                  {afficherIci ? (
+                    <>
+                      <EyeOff className="h-4 w-4 text-text-muted" aria-hidden="true" />
+                      <span>Masquer</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-4 w-4 text-accent" aria-hidden="true" />
+                      <span>Afficher ici</span>
+                    </>
+                  )}
+                </button>
 
-            <button
-              type="button"
-              onClick={() => setPleinEcran(true)}
-              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3.5 text-sm font-medium text-accent-fg transition-opacity hover:opacity-92 active:scale-[0.98] sm:flex-initial"
-            >
-              <Maximize2 className="h-4 w-4" aria-hidden="true" />
-              <span>Plein écran</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={() => setPleinEcran(true)}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-3.5 text-sm font-medium text-accent-fg transition-opacity hover:opacity-92 active:scale-[0.98] sm:flex-initial"
+                >
+                  <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Plein écran</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
 

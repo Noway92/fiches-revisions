@@ -17,7 +17,7 @@ Documentation utilisateur & installation : `README.md`.
 ## Structure actuelle (T5 — Synchronisation locale PC ↔ Supabase 3-voies)
 
 ```
-proxy.ts                       protège toutes les routes (pages, /schemas/*, /api/*) sauf /connexion, /auth/* et assets PWA
+proxy.ts                       protège toutes les routes (pages, /schemas/*, /api/*) sauf /connexion, /hors-ligne (coquille vide), /auth/* et assets PWA
 next.config.ts                 rendu dynamique standard (sans cacheComponents) + en-têtes CSP/nosniff/no-store sur /schemas/:path*
 vercel.json                    région Paris ("cdg1")
 vitest.config.ts               config Vitest (alias @ + mock server-only pour tests/markdown-security.test.ts et tests/ia.test.ts)
@@ -33,6 +33,8 @@ lib/markdown.ts                pipeline Markdown serveur uniquement (import "ser
 lib/ia.ts                      client IA serveur uniquement (import "server-only") sans SDK : fetch OpenAI-compatible Groq → Gemini → OpenRouter (fallback 429/5xx/réseau, budget global partagé 25 s plafonné à 12 s par fournisseur intermédiaire, max_tokens 1500, troncature contexte 25 000 car.)
 lib/validation.ts              validateurs/sanitiseurs stricts (UUID, matières, fiches, tags, liste blanche PATCH sans source_hash)
 lib/sync-core.ts               cœur pur de synchronisation 3-voies : hash canonique sha256 ({ titre, resume, tags, contenu_md }, LF, sans favori), parsing/formatage YAML (gray-matter), décisions push/pull et parsing CLI
+lib/hors-ligne.ts              types SnapshotHorsLigne, empreinte de version légère, extraction texte de recherche et filtrage hors-ligne sans accent
+lib/cache-hors-ligne.ts        persistance IndexedDB (lecture/écriture/vidage) du snapshot hors-ligne côté navigateur
 lib/db/erreurs.ts              erreurs typées DB (ErreurConflit, ErreurIntrouvable, lecture code Postgres)
 lib/db/matieres.ts             CRUD RLS sur rev_matieres (gestion collisions 23505 et restrict 23503 -> 409)
 lib/db/fiches.ts               CRUD + recherche FTS français sur rev_fiches (FICHE_LIST_COLUMNS sans contenu_md/fts, PATCH sans source_hash)
@@ -61,6 +63,10 @@ app/components/TocSheet.tsx    sommaire sticky sur PC (TocSidebar) et tiroir bot
 app/components/IaSheet.tsx     tiroir IA (bottom-sheet mobile / panneau latéral PC) : 4 actions rapides, question libre, 5 tours en mémoire, aperçu MarkdownSegmentsView, insertion 1 clic via PATCH sans source_hash + router.refresh()
 app/components/FicheEditor.tsx éditeur mobile Markdown (<textarea> + barre de raccourcis + onglet Aperçu via POST /api/apercu, PATCH sans source_hash)
 app/components/FicheReader.tsx lecteur mobile-first (favori optimiste, sommaire, déclencheur IA, édition inline, suppression confirmée)
+app/components/SyncHorsLigne.tsx synchronisation silencieuse en arrière-plan vers IndexedDB via GET /api/hors-ligne (purge sur 401/403)
+app/components/HorsLigneApp.tsx lecteur & recherche hors-ligne en lecture seule depuis IndexedDB (KaTeX, callouts, Mermaid, sommaire)
+app/hors-ligne/page.tsx        coquille statique vide sans donnée privée (importe KaTeX CSS) pré-cachée par sw.js
+app/api/hors-ligne/route.ts    GET snapshot hors-ligne (requireUser, Cache-Control: private, no-store, court-circuit ?version=, rendu serveur sanitisé)
 app/api/matieres/route.ts      GET, POST matières (requireUser)
 app/api/matieres/[id]/route.ts PATCH, DELETE matière (UUID vérifié, 409 sur 23503)
 app/api/fiches/route.ts        GET (?q=&matiereId=&tag=&favori=1, sans contenu_md/fts), POST fiche (requireUser)
@@ -71,7 +77,7 @@ app/connexion/                 page de connexion Google OAuth mobile-first
 app/auth/callback/route.ts     échange de code OAuth + vérification liste blanche (déconnecte si refusé)
 app/auth/deconnexion/route.ts  déconnexion POST + redirection 303 vers /connexion
 app/manifest.ts, icon.tsx, apple-icon.tsx, icones/[taille]/route.tsx   PWA & icônes dynamiques
-app/service-worker.tsx, public/sw.js   service worker (cache uniquement GET same-origin /_next/static/ et /icones/)
+app/service-worker.tsx, public/sw.js   service worker (cache assets statiques + coquille vide /hors-ligne + ses chunks CSS/JS ; bascule navigation hors-ligne vers /hors-ligne sans jamais cacher /api/*, /auth/*, /schemas/* ni pages authentifiées)
 public/schemas/.gitkeep        dossier des schémas HTML riches générés sur PC (servis sous /schemas/* avec CSP sandbox)
 supabase/schema.sql            migration SQL strictement additive (tables rev_matieres et rev_fiches, FTS, GIN, trigger, RLS)
 tests/mocks/server-only.ts     mock Vitest pour server-only
@@ -80,6 +86,7 @@ tests/validation.test.ts       tests unitaires Vitest pour slugifier, validation
 tests/markdown-security.test.ts tests unitaires Vitest pour GFM, callouts, KaTeX, Mermaid, ::schema et neutralisation XSS/traversal
 tests/ia.test.ts               tests unitaires Vitest pour lib/ia (fallback Groq/Gemini/OpenRouter, 503, troncature) et POST /api/ia (auth, validation, chargement serveur, sanitisation XSS)
 tests/sync-core.test.ts        tests unitaires Vitest pour lib/sync-core (hash canonique CRLF/LF, exclusion favori, round-trip YAML, décisions push/pull 3-voies, parsing CLI)
+tests/offline-cache.test.ts    tests unitaires Vitest pour lib/hors-ligne (version, filtrage, extraction URL) et GET /api/hors-ligne (auth 401, court-circuit ?version=, sanitisation XSS, Cache-Control)
 ```
 
 ## Conventions
@@ -98,6 +105,11 @@ tests/sync-core.test.ts        tests unitaires Vitest pour lib/sync-core (hash c
   - `sync:pull` (`Supabase → PC`) applique `pull-new` / `in-sync` / `repair-hash` / `pull-update` / `local-ahead`, avance `source_hash` par compare-and-swap optimiste sur `mis_a_jour_le` (le trigger SQL laisse `mis_a_jour_le` intact lors d'un update seul de `source_hash`), laisse intact tout fichier en avance localement (`local-ahead`, code `0`, sauf `--force <slug>`), et sur `conflict` laisse le fichier local intact en écrivant `<slug>.remote.md` à côté (code `1`, sauf `--force <slug>`). Valide les slugs distants et le confinement des chemins dans le dossier cible.
   - Les scripts CLI locaux utilisent `SUPABASE_SERVICE_ROLE_KEY` via `scripts/sync-client.ts` (jamais dans Vercel) et filtrent systématiquement chaque requête par `.eq("user_id", userId)`.
   - Détails complets et procédure de fusion : `fiches/README.md`.
+- **Mode hors-ligne lecture seule (`IndexedDB` + `public/sw.js` + `/hors-ligne`)** :
+  - Synchronisation silencieuse en arrière-plan vers IndexedDB (`SyncHorsLigne` → `GET /api/hors-ligne?version=...`, court-circuitée par empreinte légère si rien n'a changé, toujours `Cache-Control: private, no-store`).
+  - Les fiches stockées dans IndexedDB contiennent uniquement les segments déjà rendus et sanitisés côté serveur (`renderMarkdownSegments`) + un texte de recherche compact (0 Ko de parseur Markdown côté client).
+  - `public/sw.js` ne met **jamais** en cache les pages HTML authentifiées, `/api/*`, `/auth/*` ni `/schemas/*` : il pré-cache uniquement les assets statiques et la coquille vide `/hors-ligne` (plus ses chunks CSS/JS dont KaTeX), et bascule proprement vers `/hors-ligne?depuis=...` sur erreur réseau.
+  - Le cache IndexedDB est **purgé automatiquement** à la déconnexion (`Nav.tsx`), sur `/connexion` (`ConnexionClient.tsx`) et sur toute réponse `401`/`403` de `/api/hors-ligne`.
 - **Photos brutes locales** : `/scans/` est ignoré par `.gitignore` et ne doit jamais être versionné ni poussé sur GitHub.
 - **Base Supabase partagée** : tables strictement préfixées `rev_*`, aucune clé `service_role` dans Vercel ni dans le code web. Le script `supabase/schema.sql` est appliqué manuellement par l'utilisateur dans Supabase SQL Editor après substitution de `<email-autorise>`.
 - **Documentation** : mettre à jour `AGENTS.md` et `README.md` avant chaque commit.

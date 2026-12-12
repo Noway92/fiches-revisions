@@ -25,11 +25,11 @@ PWA **mobile-first** (Next.js 16, Tailwind CSS v4, Supabase Auth/PostgreSQL) pou
   - `scripts/sync-fiches.ts` (`PC → Supabase`) : crée les matières/fiches absentes, pousse uniquement les modifications locales sans conflit, répare `source_hash` si identique, **refuse d'écraser** toute fiche modifiée sur mobile (`mobile-newer`) ou divergente (`conflict`, code sortie `1`, sauf `--force <slug>`), et ne supprime jamais les fiches distantes absentes en local.
   - `scripts/sync-pull.ts` (`Supabase → PC`) : télécharge les fiches créées ou modifiées sur l'application, avance `source_hash` par *compare-and-swap* optimiste sur `mis_a_jour_le` (sans altérer `mis_a_jour_le`), laisse intacte toute fiche en avance localement (`local-ahead`, code sortie `0`, sauf `--force <slug>`), et en cas de conflit local n'écrase pas le fichier `.md` mais écrit `<fiche-slug>.remote.md` à côté (code sortie `1`, sauf `--force <slug>`).
   - Les photos brutes locales placées dans `scans/` sont ignorées par Git (`/scans/` dans `.gitignore`) et ne sont jamais versionnées.
-- **API protégée (`/api/matieres`, `/api/fiches`, `/api/apercu`, `/api/ia`)** :
+- **API protégée (`/api/matieres`, `/api/fiches`, `/api/apercu`, `/api/ia`, `/api/hors-ligne`)** :
   - Toutes les routes vérifient `requireUser()` (session Supabase + liste blanche `EMAILS_AUTORISES`), valident les UUID et sanitifient les entrées (`PATCH /api/fiches/[id]` n'accepte jamais `source_hash`, `user_id`, `id` ni `fts`).
-- **Base de données & PWA** :
+- **Base de données, PWA & Mode hors-ligne (lecture seule)** :
   - Tables strictement préfixées `rev_matieres` et `rev_fiches` sur le projet Supabase partagé (`eu-west-3`), avec recherche plein texte français (`fts`), index GIN, trigger `mis_a_jour_le` et Row Level Security (RLS).
-  - PWA installable (manifeste, icônes dynamiques `192`/`512`/`maskable`, service worker limité aux assets statiques).
+  - PWA installable (manifeste, icônes dynamiques `192`/`512`/`maskable`) avec **cache de lecture hors-ligne dans IndexedDB** : après une première connexion avec internet, vos matières et fiches rendues (Markdown, KaTeX, callouts, blocs *Se tester* et Mermaid déjà chargés) restent lisibles et recherchables sans réseau via la coquille `/hors-ligne`, avec vidage automatique à la déconnexion.
   - Isolation des schémas HTML (`/schemas/:path*`) par en-têtes `Content-Security-Policy` (`sandbox allow-scripts; ...`), `X-Content-Type-Options: nosniff` et `Cache-Control: private, no-store`.
 
 ## Routes API
@@ -42,6 +42,7 @@ PWA **mobile-first** (Next.js 16, Tailwind CSS v4, Supabase Auth/PostgreSQL) pou
 | `/api/fiches/[id]` | `GET`, `PATCH`, `DELETE` | Lire le détail, modifier (sans toucher `source_hash`) ou supprimer une fiche |
 | `/api/apercu` | `POST` | Rendre un aperçu Markdown/KaTeX sécurisé côté serveur (payload ≤ 100 000 car.) |
 | `/api/ia` | `POST` | Assistant IA contextuel (contexte chargé côté serveur par `ficheId`, fallback Groq/Gemini/OpenRouter, aperçu sanitisé) |
+| `/api/hors-ligne` | `GET` | Snapshot hors-ligne (`?version=` pour court-circuit léger, rendu serveur sanitisé, `private, no-store`) |
 
 ## Checklist d'activation manuelle (local, Supabase & Vercel)
 
