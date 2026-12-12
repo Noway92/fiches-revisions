@@ -2,7 +2,6 @@
 
 import { Star } from "lucide-react";
 import Link from "next/link";
-import type { MouseEvent } from "react";
 import type { FicheListItem, Matiere } from "@/lib/types";
 import MatiereIcon from "./MatiereIcon";
 
@@ -46,17 +45,8 @@ export default function FicheCard({ fiche, matiere, onToggleFavori }: FicheCardP
   const tagsVisibles = fiche.tags.slice(0, 3);
   const tagsRestants = Math.max(0, fiche.tags.length - tagsVisibles.length);
 
-  function handleFavori(e: MouseEvent<HTMLButtonElement>) {
-    e.preventDefault();
-    e.stopPropagation();
-    onToggleFavori(fiche);
-  }
-
   return (
-    <Link
-      href={`/fiches/${fiche.id}`}
-      className="group flex flex-col justify-between rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-accent/45 hover:bg-surface-elevated/60 active:scale-[0.99]"
-    >
+    <article className="group relative flex flex-col justify-between rounded-2xl border border-border bg-surface p-4 transition-colors hover:border-accent/45 hover:bg-surface-elevated/60 active:scale-[0.99]">
       <div>
         <div className="flex items-start justify-between gap-2">
           {matiere ? (
@@ -79,10 +69,10 @@ export default function FicheCard({ fiche, matiere, onToggleFavori }: FicheCardP
 
           <button
             type="button"
-            onClick={handleFavori}
+            onClick={() => onToggleFavori(fiche)}
             aria-label={fiche.favori ? "Retirer des favoris" : "Ajouter aux favoris"}
             aria-pressed={fiche.favori}
-            className="-mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text active:scale-95"
+            className="relative z-10 -mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text active:scale-95"
           >
             <Star
               className={
@@ -96,7 +86,12 @@ export default function FicheCard({ fiche, matiere, onToggleFavori }: FicheCardP
         </div>
 
         <h2 className="mt-2.5 line-clamp-2 text-[15px] font-semibold leading-snug tracking-tight text-text transition-colors group-hover:text-accent">
-          {fiche.titre}
+          <Link
+            href={`/fiches/${fiche.id}`}
+            className="after:absolute after:inset-0 after:rounded-2xl focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent"
+          >
+            {fiche.titre}
+          </Link>
         </h2>
 
         {fiche.resume ? (
@@ -131,6 +126,6 @@ export default function FicheCard({ fiche, matiere, onToggleFavori }: FicheCardP
           {formaterDateCourte(fiche.mis_a_jour_le)}
         </time>
       </div>
-    </Link>
+    </article>
   );
 }

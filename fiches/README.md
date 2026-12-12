@@ -140,7 +140,7 @@ Chaque fiche synchronisée stocke sur Supabase son empreinte canonique `source_h
 | Nouvelle fiche locale | Crée la fiche et enregistre `source_hash` | — |
 | Nouvelle fiche créée sur mobile (`source_hash = null`) | Si fichier local différent : **refus (`conflict`)**, code sortie `1` | Télécharge le fichier local et enregistre `source_hash` |
 | Identique des deux côtés | Rien à faire (`in-sync`) ou répare `source_hash` | Rien à faire (`in-sync`) ou répare `source_hash` |
-| Modifiée uniquement sur PC | Met à jour Supabase (`push`) sans toucher à `favori` | **Refus (`conflict`)**, écrit `<slug>.remote.md` pour protéger vos éditions locales |
+| Modifiée uniquement sur PC | Met à jour Supabase (`push`) sans toucher à `favori` | Laisse le fichier local intact (`local-ahead`, pas de `.remote.md`, code sortie `0`) et invite à pousser via `sync:fiches` (sauf `--force <slug>`) |
 | Modifiée uniquement sur mobile (`mobile-newer`) | **Refus**, code sortie `1`, invite à lancer `sync:pull` | Met à jour le fichier local et avance `source_hash` (compare-and-swap optimiste sur `mis_a_jour_le`) |
 | Modifiée des deux côtés (`conflict`) | **Refus**, code sortie `1` (sauf `--force <slug>`) | N'écrase pas le fichier local ; écrit `<slug>.remote.md` à côté (sauf `--force <slug>`) |
 | Fiche présente sur Supabase mais absente en local | **Aucune suppression** : affiche un avertissement | Télécharge la fiche localement |

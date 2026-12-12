@@ -51,6 +51,7 @@ create table if not exists rev_fiches (
 create or replace function rev_fiches_set_mis_a_jour_le()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   if new.user_id is not distinct from old.user_id

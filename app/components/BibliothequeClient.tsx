@@ -36,7 +36,10 @@ export default function BibliothequeClient({
 }: BibliothequeClientProps) {
   const [matieres, setMatieres] = useState<Matiere[]>(matieresInitiales);
   const [toutesFiches, setToutesFiches] = useState<FicheListItem[]>(fichesInitiales);
-  const [fichesServeur, setFichesServeur] = useState<FicheListItem[] | null>(null);
+  const [fichesServeur, setFichesServeur] = useState<{
+    query: string;
+    fiches: FicheListItem[];
+  } | null>(null);
   const [recherche, setRecherche] = useState("");
   const [rechercheEnCours, setRechercheEnCours] = useState(false);
   const [matiereActiveId, setMatiereActiveId] = useState<string | null>(null);
@@ -99,7 +102,7 @@ export default function BibliothequeClient({
         if (!res.ok) return;
         const payload = (await res.json()) as { fiches?: FicheListItem[] };
         if (Array.isArray(payload.fiches)) {
-          setFichesServeur(payload.fiches);
+          setFichesServeur({ query: q, fiches: payload.fiches });
         }
       } catch (err) {
         if ((err as { name?: string }).name !== "AbortError") {
@@ -135,11 +138,11 @@ export default function BibliothequeClient({
         return termes.every((terme) => foin.includes(terme));
       });
 
-      if (fichesServeur) {
+      if (fichesServeur && fichesServeur.query === q) {
         // Combine les correspondances plein-texte serveur (`contenu_md`) et le filtrage local instantané.
         const parId = new Map<string, FicheListItem>();
         const localParId = new Map(toutesFiches.map((f) => [f.id, f]));
-        for (const item of fichesServeur) {
+        for (const item of fichesServeur.fiches) {
           parId.set(item.id, localParId.get(item.id) ?? item);
         }
         for (const item of locales) {
@@ -200,7 +203,7 @@ export default function BibliothequeClient({
       );
 
     setToutesFiches(appliquer);
-    setFichesServeur((prev) => (prev ? appliquer(prev) : prev));
+    setFichesServeur((prev) => (prev ? { ...prev, fiches: appliquer(prev.fiches) } : prev));
 
     try {
       const res = await fetch(`/api/fiches/${fiche.id}`, {
@@ -217,7 +220,7 @@ export default function BibliothequeClient({
           item.id === fiche.id ? { ...item, favori: fiche.favori } : item,
         );
       setToutesFiches(restaurer);
-      setFichesServeur((prev) => (prev ? restaurer(prev) : prev));
+      setFichesServeur((prev) => (prev ? { ...prev, fiches: restaurer(prev.fiches) } : prev));
       setErreurAction("Impossible de mettre à jour le favori.");
     }
   }
@@ -376,7 +379,7 @@ export default function BibliothequeClient({
             type="button"
             onClick={() => setErreurAction(null)}
             aria-label="Fermer le message"
-            className="inline-flex h-9 w-9 items-center justify-center rounded-lg hover:bg-danger/10"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg hover:bg-danger/10"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>

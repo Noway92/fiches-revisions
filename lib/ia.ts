@@ -58,7 +58,9 @@ export const LONGUEUR_MAX_CONTEXTE_IA = 25_000;
 export const LONGUEUR_MAX_QUESTION_IA = 2_000;
 export const MAX_TOURS_HISTORIQUE_IA = 5;
 export const MAX_TOKENS_IA = 1500;
-const TIMEOUT_FOURNISSEUR_MS = 25_000;
+const TIMEOUT_TOTAL_IA_MS = 25_000;
+const TIMEOUT_FOURNISSEUR_INTERMEDIAIRE_MS = 12_000;
+const DELAI_MIN_RESTANT_MS = 1_000;
 
 interface ConfigFournisseur {
   id: FournisseurIa;
@@ -232,8 +234,21 @@ export async function appelerIa(requete: RequeteIa): Promise<ResultatIa> {
   });
 
   let dernierStatut = 503;
+  // Budget partagé de 25 s sur toute la chaîne de fallback pour rester sous maxDuration = 30 s.
+  const deadline = Date.now() + TIMEOUT_TOTAL_IA_MS;
 
-  for (const fournisseur of fournisseurs) {
+  for (let index = 0; index < fournisseurs.length; index += 1) {
+    const fournisseur = fournisseurs[index];
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= DELAI_MIN_RESTANT_MS) {
+      break;
+    }
+
+    const resteFallback = index < fournisseurs.length - 1;
+    const timeoutMs = resteFallback
+      ? Math.min(TIMEOUT_FOURNISSEUR_INTERMEDIAIRE_MS, remainingMs)
+      : remainingMs;
+
     try {
       const res = await fetch(fournisseur.endpoint, {
         method: "POST",
@@ -247,7 +262,7 @@ export async function appelerIa(requete: RequeteIa): Promise<ResultatIa> {
           max_tokens: MAX_TOKENS_IA,
           temperature: 0.4,
         }),
-        signal: AbortSignal.timeout(TIMEOUT_FOURNISSEUR_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
 
       if (res.ok) {

@@ -230,6 +230,40 @@ function validerContenuMd(valeur: unknown): ResultatValidation<string> {
   return { ok: true, data: valeur };
 }
 
+export function validerChampsFiche(brut: {
+  titre: unknown;
+  resume: unknown;
+  tags: unknown;
+  contenu_md: unknown;
+}): ResultatValidation<{
+  titre: string;
+  resume: string;
+  tags: string[];
+  contenu_md: string;
+}> {
+  const titreRes = validerTitreFiche(brut.titre);
+  if (!titreRes.ok) return titreRes;
+
+  const resumeRes = validerResumeFiche(brut.resume);
+  if (!resumeRes.ok) return resumeRes;
+
+  const tagsRes = normaliserTags(brut.tags);
+  if (!tagsRes.ok) return tagsRes;
+
+  const contenuRes = validerContenuMd(brut.contenu_md);
+  if (!contenuRes.ok) return contenuRes;
+
+  return {
+    ok: true,
+    data: {
+      titre: titreRes.data,
+      resume: resumeRes.data,
+      tags: tagsRes.data,
+      contenu_md: contenuRes.data,
+    },
+  };
+}
+
 export function validerCreationFiche(brut: unknown): ResultatValidation<FicheCreationInput> {
   if (!estObjetSimple(brut)) {
     return { ok: false, erreur: "Corps de requête invalide." };

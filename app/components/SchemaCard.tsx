@@ -3,25 +3,11 @@
 import { Eye, EyeOff, Layers, Maximize2, X } from "lucide-react";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { estSlugSchemaValide } from "@/lib/schema-slug";
-
-type ThemeCourant = "dark" | "light";
-
-function lireThemeDocument(): ThemeCourant {
-  if (typeof document === "undefined") return "dark";
-  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
-}
-
-function abonnerThemeDocument(callback: () => void): () => void {
-  if (typeof document === "undefined" || typeof MutationObserver === "undefined") {
-    return () => {};
-  }
-  const observateur = new MutationObserver(callback);
-  observateur.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme"],
-  });
-  return () => observateur.disconnect();
-}
+import {
+  abonnerThemeDocument,
+  lireThemeDocument,
+  type ThemeCourant,
+} from "@/lib/theme-client";
 
 interface SchemaCardProps {
   slug: string;

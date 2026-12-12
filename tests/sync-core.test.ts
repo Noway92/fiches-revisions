@@ -5,12 +5,14 @@ import {
   deciderActionPull,
   deciderActionPush,
   estFichierFicheSynchronisable,
+  estSlugSyncValide,
   formaterFichierFiche,
   normaliserFinsDeLigne,
   normaliserTagsSync,
   parserFichierFiche,
   parseSyncArgs,
 } from "@/lib/sync-core";
+import { validerChampsFiche } from "@/lib/validation";
 
 describe("normaliserFinsDeLigne & normaliserTagsSync", () => {
   it("normalise CRLF et CR en LF", () => {
@@ -251,8 +253,18 @@ describe("deciderActionPull", () => {
     ).toBe("conflict");
   });
 
-  it("retourne conflict si le fichier local a des modifications non poussées", () => {
-    // Divergence des deux côtés
+  it("retourne local-ahead si seul le fichier local a évolué par rapport à source_hash", () => {
+    expect(
+      deciderActionPull({
+        localHash: "H_PC",
+        remoteCurrentHash: "H1",
+        sourceHash: "H1",
+        existeLocal: true,
+      }),
+    ).toBe("local-ahead");
+  });
+
+  it("retourne conflict si local et distant ont tous deux divergé de source_hash", () => {
     expect(
       deciderActionPull({
         localHash: "H_PC",
@@ -261,16 +273,28 @@ describe("deciderActionPull", () => {
         existeLocal: true,
       }),
     ).toBe("conflict");
+  });
 
-    // Modifié uniquement en local : sync:pull ne doit jamais écraser les éditions PC
+  it("scénario pull-before-push : fiche A modifiée sur PC et fiche B modifiée sur mobile", () => {
+    // Fiche A : éditée uniquement sur PC → local-ahead (non bloquante au pull)
     expect(
       deciderActionPull({
-        localHash: "H_PC",
-        remoteCurrentHash: "H1",
-        sourceHash: "H1",
+        localHash: "H_A_PC",
+        remoteCurrentHash: "H_A_BASE",
+        sourceHash: "H_A_BASE",
         existeLocal: true,
       }),
-    ).toBe("conflict");
+    ).toBe("local-ahead");
+
+    // Fiche B : éditée uniquement sur mobile → pull-update (téléchargée proprement)
+    expect(
+      deciderActionPull({
+        localHash: "H_B_BASE",
+        remoteCurrentHash: "H_B_MOBILE",
+        sourceHash: "H_B_BASE",
+        existeLocal: true,
+      }),
+    ).toBe("pull-update");
   });
 });
 
@@ -513,5 +537,68 @@ describe("parseSyncArgs & correspondForceSlug", () => {
     expect(correspondForceSlug(forces, "physique", "lois-de-newton")).toBe(true);
     expect(correspondForceSlug(forces, "chimie", "lois-de-newton")).toBe(false);
     expect(correspondForceSlug(forces, "maths", "autre")).toBe(false);
+  });
+
+  it("valide strictement les slugs sync et les limites de champs web", () => {
+    expect(estSlugSyncValide("mathematiques")).toBe(true);
+    expect(estSlugSyncValide("chapitre-1")).toBe(true);
+    expect(estSlugSyncValide("../etc")).toBe(false);
+    expect(estSlugSyncValide("a/b")).toBe(false);
+    expect(estSlugSyncValide("-debut")).toBe(false);
+    expect(estSlugSyncValide("Majuscule")).toBe(false);
+
+    expect(
+      validerChampsFiche({
+        titre: "Fiche valide",
+        resume: "Résumé court",
+        tags: ["maths", "examen"],
+        contenu_md: "# Contenu",
+      }).ok,
+    ).toBe(true);
+
+    expect(
+      validerChampsFiche({
+        titre: "a".repeat(161),
+        resume: "",
+        tags: [],
+        contenu_md: "",
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validerChampsFiche({
+        titre: "Ok",
+        resume: "r".repeat(401),
+        tags: [],
+        contenu_md: "",
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validerChampsFiche({
+        titre: "Ok",
+        resume: "",
+        tags: Array.from({ length: 13 }, (_, i) => `tag-${i}`),
+        contenu_md: "",
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validerChampsFiche({
+        titre: "Ok",
+        resume: "",
+        tags: ["t".repeat(33)],
+        contenu_md: "",
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validerChampsFiche({
+        titre: "Ok",
+        resume: "",
+        tags: [],
+        contenu_md: "x".repeat(500_001),
+      }).ok,
+    ).toBe(false);
   });
 });

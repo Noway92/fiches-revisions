@@ -15,6 +15,7 @@ import {
   type FicheDetail,
   type Matiere,
 } from "../lib/types";
+import { validerChampsFiche } from "../lib/validation";
 import {
   chargerFichesUtilisateur,
   chargerMatieresUtilisateur,
@@ -141,6 +142,20 @@ async function main(): Promise<void> {
   for (const locale of fichesLocales) {
     const cle = `${locale.matiereSlug}/${locale.ficheSlug}`;
     clesLocales.add(cle);
+
+    const validation = validerChampsFiche({
+      titre: locale.titre,
+      resume: locale.resume,
+      tags: locale.tags,
+      contenu_md: locale.contenu_md,
+    });
+    if (!validation.ok) {
+      compteurs.refusees += 1;
+      console.error(
+        `✗ Fiche invalide ${options.dir}/${locale.relativePath} : ${validation.erreur}`,
+      );
+      continue;
+    }
 
     let matiere = matieresParSlug.get(locale.matiereSlug);
     if (!matiere) {

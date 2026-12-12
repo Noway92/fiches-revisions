@@ -253,6 +253,44 @@ describe("lib/ia — appelerIa & chaîne de fallback Groq -> Gemini -> OpenRoute
     expect(erreurCapturee).toBeInstanceOf(ErreurIa);
     expect((erreurCapturee as ErreurIa).status).toBe(429);
   });
+
+  it("borne les timeouts dans un budget global partagé de 25 s et coupe si le délai restant <= 1 s", async () => {
+    process.env.GROQ_API_KEY = "gsk_test_key";
+    process.env.GEMINI_API_KEY = "gem_test_key";
+    process.env.OPENROUTER_API_KEY = "or_test_key";
+
+    let horloge = 100_000;
+    vi.spyOn(Date, "now").mockImplementation(() => horloge);
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout");
+
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => {
+        horloge += 12_000;
+        throw new Error("Timeout Groq");
+      })
+      .mockImplementationOnce(async () => {
+        horloge += 12_200;
+        return new Response("service unavailable", { status: 503 });
+      });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    await expect(
+      appelerIa({
+        contexte: { titre: "Algèbre", contenuMd: "Matrices" },
+        action: "simplifier",
+      }),
+    ).rejects.toMatchObject({
+      name: "ErreurIa",
+      code: "FOURNISSEUR_INDISPONIBLE",
+      status: 503,
+    });
+
+    // Groq et Gemini reçoivent au plus 12 000 ms ; OpenRouter est ignoré car il reste 800 ms <= 1 000 ms.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(timeoutSpy).toHaveBeenNthCalledWith(1, 12_000);
+    expect(timeoutSpy).toHaveBeenNthCalledWith(2, 12_000);
+  });
 });
 
 describe("POST /api/ia — auth, validation, chargement serveur & sanitisation XSS", () => {

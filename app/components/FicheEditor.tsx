@@ -417,7 +417,7 @@ export default function FicheEditor({
                   role="tab"
                   aria-selected={onglet === "ecrire"}
                   onClick={() => setOnglet("ecrire")}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
                     onglet === "ecrire"
                       ? "bg-surface-elevated text-text shadow-xs"
                       : "text-text-muted hover:text-text"
@@ -431,7 +431,7 @@ export default function FicheEditor({
                   role="tab"
                   aria-selected={onglet === "apercu"}
                   onClick={() => setOnglet("apercu")}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
+                  className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 text-xs font-semibold transition-colors ${
                     onglet === "apercu"
                       ? "bg-surface-elevated text-text shadow-xs"
                       : "text-text-muted hover:text-text"
@@ -460,7 +460,7 @@ export default function FicheEditor({
                         key={snippet.id}
                         type="button"
                         onClick={() => insererSnippet(snippet)}
-                        className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-medium text-text transition-colors hover:border-accent/45 hover:bg-surface-hover active:scale-95"
+                        className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-border bg-surface px-3 text-xs font-medium text-text transition-colors hover:border-accent/45 hover:bg-surface-hover active:scale-95"
                       >
                         <Icone className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                         <span>{snippet.label}</span>

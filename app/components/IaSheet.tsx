@@ -61,8 +61,10 @@ export default function IaSheet({ fiche, ouvert, onFermer }: IaSheetProps) {
   const [erreur, setErreur] = useState<string | null>(null);
 
   const contenuCourantRef = useRef(fiche.contenu_md);
+  const ajoutEnCoursRef = useRef(false);
   const compteurTourRef = useRef(0);
   const basListeRef = useRef<HTMLDivElement | null>(null);
+  const ajoutEnCoursGlobal = tours.some((t) => t.ajoutEnCours);
 
   useEffect(() => {
     contenuCourantRef.current = fiche.contenu_md;
@@ -164,9 +166,11 @@ export default function IaSheet({ fiche, ouvert, onFermer }: IaSheetProps) {
   }
 
   async function ajouterALaFiche(tourId: string) {
+    if (ajoutEnCoursRef.current) return;
     const cible = tours.find((t) => t.id === tourId);
     if (!cible || cible.ajoute || cible.ajoutEnCours) return;
 
+    ajoutEnCoursRef.current = true;
     setTours((liste) =>
       liste.map((t) =>
         t.id === tourId ? { ...t, ajoutEnCours: true, erreurAjout: null } : t,
@@ -221,6 +225,8 @@ export default function IaSheet({ fiche, ouvert, onFermer }: IaSheetProps) {
             : t,
         ),
       );
+    } finally {
+      ajoutEnCoursRef.current = false;
     }
   }
 
@@ -272,7 +278,7 @@ export default function IaSheet({ fiche, ouvert, onFermer }: IaSheetProps) {
               <button
                 type="button"
                 onClick={reinitialiserSession}
-                disabled={chargement}
+                disabled={chargement || ajoutEnCoursGlobal}
                 aria-label="Effacer la conversation"
                 title="Nouvelle session"
                 className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-50"
@@ -360,7 +366,7 @@ export default function IaSheet({ fiche, ouvert, onFermer }: IaSheetProps) {
                       <button
                         type="button"
                         onClick={() => void ajouterALaFiche(tour.id)}
-                        disabled={tour.ajoute || tour.ajoutEnCours}
+                        disabled={tour.ajoute || ajoutEnCoursGlobal}
                         className={
                           tour.ajoute
                             ? "inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-callout-exemple-border/40 bg-callout-exemple-bg px-3.5 text-xs font-semibold text-callout-exemple-text"

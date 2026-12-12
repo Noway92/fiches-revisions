@@ -28,8 +28,9 @@ lib/icone.tsx                  dessin vectoriel de l'icône PWA (ImageResponse, 
 lib/types.ts                   types Matiere, FicheListItem (sans contenu_md/fts), FicheDetail, icônes et palette de couleurs
 lib/slug.ts                    générateur de slugs ASCII français (accents, ligatures, fallback sûr)
 lib/schema-slug.ts             validation stricte isomorphe des noms de schémas HTML (/^[a-z0-9][a-z0-9_-]*\.html$/i)
+lib/theme-client.ts            lecture et abonnement réactif au thème document (`data-theme`) partagés par MermaidBlock et SchemaCard
 lib/markdown.ts                pipeline Markdown serveur uniquement (import "server-only") : GFM, callouts, ancres TOC, rehype-sanitize strict, KaTeX (trust: false), extraction Mermaid et ::schema[...]
-lib/ia.ts                      client IA serveur uniquement (import "server-only") sans SDK : fetch OpenAI-compatible Groq → Gemini → OpenRouter (fallback 429/5xx/réseau, timeout 25 s, max_tokens 1500, troncature contexte 25 000 car.)
+lib/ia.ts                      client IA serveur uniquement (import "server-only") sans SDK : fetch OpenAI-compatible Groq → Gemini → OpenRouter (fallback 429/5xx/réseau, budget global partagé 25 s plafonné à 12 s par fournisseur intermédiaire, max_tokens 1500, troncature contexte 25 000 car.)
 lib/validation.ts              validateurs/sanitiseurs stricts (UUID, matières, fiches, tags, liste blanche PATCH sans source_hash)
 lib/sync-core.ts               cœur pur de synchronisation 3-voies : hash canonique sha256 ({ titre, resume, tags, contenu_md }, LF, sans favori), parsing/formatage YAML (gray-matter), décisions push/pull et parsing CLI
 lib/db/erreurs.ts              erreurs typées DB (ErreurConflit, ErreurIntrouvable, lecture code Postgres)
@@ -94,7 +95,7 @@ tests/sync-core.test.ts        tests unitaires Vitest pour lib/sync-core (hash c
   - `PATCH /api/fiches/[id]` filtre strictement les champs autorisés et ne modifie jamais `source_hash`, `user_id`, `id` ou `fts`.
   - L'empreinte canonique `source_hash` est un `sha256` sur `{ titre, resume, tags, contenu_md }` normalisé en LF (insensible à CRLF Windows ; `favori`, `couleur` et `icone` sont exclus du hash). `favori` n'est appliqué qu'à la création initiale et jamais écrasé par `sync:fiches`.
   - `sync:fiches` (`PC → Supabase`) applique les états `create` / `in-sync` / `repair-hash` / `push`, refuse avec code de sortie `1` sur `mobile-newer` ou `conflict` (sauf `--force <slug>`), et ne supprime jamais les fiches distantes absentes en local.
-  - `sync:pull` (`Supabase → PC`) applique `pull-new` / `in-sync` / `repair-hash` / `pull-update`, avance `source_hash` par compare-and-swap optimiste sur `mis_a_jour_le` (le trigger SQL laisse `mis_a_jour_le` intact lors d'un update seul de `source_hash`), et sur `conflict` laisse le fichier local intact en écrivant `<slug>.remote.md` à côté (code `1`, sauf `--force <slug>`).
+  - `sync:pull` (`Supabase → PC`) applique `pull-new` / `in-sync` / `repair-hash` / `pull-update` / `local-ahead`, avance `source_hash` par compare-and-swap optimiste sur `mis_a_jour_le` (le trigger SQL laisse `mis_a_jour_le` intact lors d'un update seul de `source_hash`), laisse intact tout fichier en avance localement (`local-ahead`, code `0`, sauf `--force <slug>`), et sur `conflict` laisse le fichier local intact en écrivant `<slug>.remote.md` à côté (code `1`, sauf `--force <slug>`). Valide les slugs distants et le confinement des chemins dans le dossier cible.
   - Les scripts CLI locaux utilisent `SUPABASE_SERVICE_ROLE_KEY` via `scripts/sync-client.ts` (jamais dans Vercel) et filtrent systématiquement chaque requête par `.eq("user_id", userId)`.
   - Détails complets et procédure de fusion : `fiches/README.md`.
 - **Photos brutes locales** : `/scans/` est ignoré par `.gitignore` et ne doit jamais être versionné ni poussé sur GitHub.

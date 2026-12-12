@@ -5,6 +5,7 @@ import {
   calculerHashCanonique,
   correspondForceSlug,
   deciderActionPull,
+  estSlugSyncValide,
   formaterFichierFiche,
   parserFichierFiche,
   parseSyncArgs,
@@ -64,6 +65,13 @@ async function avancerSourceHashOptimiste(
   return true;
 }
 
+function estCheminDansDossier(dossierRacine: string, cheminCible: string): boolean {
+  const racine = path.resolve(dossierRacine);
+  const cible = path.resolve(cheminCible);
+  const relatif = path.relative(racine, cible);
+  return relatif.length > 0 && !relatif.startsWith("..") && !path.isAbsolute(relatif);
+}
+
 async function main(): Promise<void> {
   const options = parseSyncArgs(process.argv.slice(2));
   if (options.help) {
@@ -98,7 +106,9 @@ async function main(): Promise<void> {
     forcees: 0,
     hashesRepares: 0,
     aJour: 0,
+    localesEnAvance: 0,
     conflits: 0,
+    erreurs: 0,
   };
 
   for (const fiche of fichesTriees) {
@@ -108,9 +118,29 @@ async function main(): Promise<void> {
       continue;
     }
 
+    if (!estSlugSyncValide(matiere.slug) || !estSlugSyncValide(fiche.slug)) {
+      compteurs.erreurs += 1;
+      console.error(
+        `✗ Slug distant invalide pour la fiche "${fiche.titre}" (${fiche.id}) : "${matiere.slug}/${fiche.slug}". Fichier ignoré par sécurité.`,
+      );
+      continue;
+    }
+
     const cle = `${matiere.slug}/${fiche.slug}`;
     const cheminRelatif = `${matiere.slug}/${fiche.slug}.md`;
-    const cheminLocal = path.join(dossierRacine, matiere.slug, `${fiche.slug}.md`);
+    const cheminLocal = path.resolve(dossierRacine, matiere.slug, `${fiche.slug}.md`);
+    const cheminRemote = path.resolve(dossierRacine, matiere.slug, `${fiche.slug}.remote.md`);
+
+    if (
+      !estCheminDansDossier(dossierRacine, cheminLocal) ||
+      !estCheminDansDossier(dossierRacine, cheminRemote)
+    ) {
+      compteurs.erreurs += 1;
+      console.error(
+        `✗ Chemin cible hors du dossier "${options.dir}" pour la fiche "${fiche.titre}" (${fiche.id}) : "${cle}". Fichier ignoré par sécurité.`,
+      );
+      continue;
+    }
 
     const remoteCurrentHash = calculerHashCanonique(fiche);
     const existeLocal = existsSync(cheminLocal);
@@ -139,6 +169,7 @@ async function main(): Promise<void> {
     if (action === "repair-hash") {
       if (options.dryRun) {
         console.log(`[dry-run] ~ Réparer source_hash ${cle}`);
+        compteurs.hashesRepares += 1;
       } else {
         const ok = await avancerSourceHashOptimiste(
           supabase,
@@ -149,9 +180,18 @@ async function main(): Promise<void> {
         );
         if (ok) {
           console.log(`~ source_hash synchronisé : ${cle}`);
+          compteurs.hashesRepares += 1;
         }
       }
-      compteurs.hashesRepares += 1;
+      continue;
+    }
+
+    if (action === "local-ahead" && !force) {
+      const prefixe = options.dryRun ? "[dry-run] " : "";
+      console.log(
+        `${prefixe}→ En avance localement (à pousser via sync:fiches) : ${options.dir}/${cheminRelatif}`,
+      );
+      compteurs.localesEnAvance += 1;
       continue;
     }
 
@@ -166,7 +206,11 @@ async function main(): Promise<void> {
       contenu_md: fiche.contenu_md,
     });
 
-    if (action === "pull-new" || action === "pull-update" || (action === "conflict" && force)) {
+    if (
+      action === "pull-new" ||
+      action === "pull-update" ||
+      ((action === "conflict" || action === "local-ahead") && force)
+    ) {
       const etiquette =
         action === "pull-new"
           ? "Nouvelle fiche"
@@ -191,7 +235,6 @@ async function main(): Promise<void> {
 
     // Conflit non forcé : ne jamais toucher au fichier local, écrire `<slug>.remote.md` à côté.
     compteurs.conflits += 1;
-    const cheminRemote = path.join(dossierRacine, matiere.slug, `${fiche.slug}.remote.md`);
     const cheminRemoteRelatif = `${options.dir}/${matiere.slug}/${fiche.slug}.remote.md`;
 
     if (options.dryRun) {
@@ -214,10 +257,10 @@ async function main(): Promise<void> {
   }
 
   console.log(
-    `\nRésumé : ${compteurs.nouvelles} nouvelle(s), ${compteurs.misesAJour} mise(s) à jour, ${compteurs.forcees} forcée(s), ${compteurs.hashesRepares} hash(es) réparé(s), ${compteurs.aJour} à jour, ${compteurs.conflits} conflit(s).`,
+    `\nRésumé : ${compteurs.nouvelles} nouvelle(s), ${compteurs.misesAJour} mise(s) à jour, ${compteurs.forcees} forcée(s), ${compteurs.hashesRepares} hash(es) réparé(s), ${compteurs.aJour} à jour, ${compteurs.localesEnAvance} en avance localement, ${compteurs.conflits} conflit(s)${compteurs.erreurs > 0 ? `, ${compteurs.erreurs} erreur(s)` : ""}.`,
   );
 
-  if (compteurs.conflits > 0) {
+  if (compteurs.conflits > 0 || compteurs.erreurs > 0) {
     process.exitCode = 1;
   }
 }

@@ -52,6 +52,7 @@ export type ActionPull =
   | "in-sync"
   | "repair-hash"
   | "pull-update"
+  | "local-ahead"
   | "conflict";
 
 export interface ContexteDecisionPull {
@@ -103,6 +104,12 @@ function humaniserSlug(slug: string): string {
   const propre = slug.replace(/[-_]+/g, " ").trim();
   if (!propre) return "Sans titre";
   return propre.charAt(0).toUpperCase() + propre.slice(1);
+}
+
+const REGEX_SLUG_SYNC = /^[a-z0-9][a-z0-9-]*$/;
+
+export function estSlugSyncValide(slug: string): boolean {
+  return REGEX_SLUG_SYNC.test(slug);
 }
 
 export function estFichierFicheSynchronisable(fileName: string): boolean {
@@ -265,6 +272,10 @@ export function deciderActionPull(ctx: ContexteDecisionPull): ActionPull {
 
   if (ctx.localHash === ctx.remoteCurrentHash) {
     return ctx.sourceHash === ctx.remoteCurrentHash ? "in-sync" : "repair-hash";
+  }
+
+  if (ctx.sourceHash !== null && ctx.remoteCurrentHash === ctx.sourceHash) {
+    return "local-ahead";
   }
 
   if (ctx.sourceHash !== null && ctx.localHash === ctx.sourceHash) {

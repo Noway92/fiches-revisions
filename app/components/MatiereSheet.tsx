@@ -429,7 +429,7 @@ export default function MatiereSheet({
                             onClick={() => void deplacerMatiere(index, -1)}
                             disabled={index === 0 || reordonnementEnCours}
                             aria-label={`Monter ${matiere.nom}`}
-                            className="inline-flex h-11 w-10 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-30"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-30"
                           >
                             <ArrowUp className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -438,7 +438,7 @@ export default function MatiereSheet({
                             onClick={() => void deplacerMatiere(index, 1)}
                             disabled={index === matieres.length - 1 || reordonnementEnCours}
                             aria-label={`Descendre ${matiere.nom}`}
-                            className="inline-flex h-11 w-10 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-30"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-30"
                           >
                             <ArrowDown className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -446,7 +446,7 @@ export default function MatiereSheet({
                             type="button"
                             onClick={() => commencerEdition(matiere)}
                             aria-label={`Modifier ${matiere.nom}`}
-                            className="inline-flex h-11 w-10 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
                           >
                             <Pencil className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -455,7 +455,7 @@ export default function MatiereSheet({
                             onClick={() => demanderSuppression(matiere)}
                             disabled={enCours}
                             aria-label={`Supprimer ${matiere.nom}`}
-                            className="inline-flex h-11 w-10 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-40"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-40"
                           >
                             <Trash2 className="h-4 w-4" aria-hidden="true" />
                           </button>
@@ -471,7 +471,7 @@ export default function MatiereSheet({
                             <button
                               type="button"
                               onClick={() => setConfirmationSuppressionId(null)}
-                              className="min-h-9 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-text"
+                              className="min-h-11 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-text"
                             >
                               Annuler
                             </button>
@@ -479,7 +479,7 @@ export default function MatiereSheet({
                               type="button"
                               onClick={() => void executerSuppression(matiere)}
                               disabled={enCours}
-                              className="min-h-9 rounded-lg bg-danger px-2.5 text-xs font-medium text-white disabled:opacity-60"
+                              className="min-h-11 rounded-lg bg-danger px-2.5 text-xs font-medium text-white disabled:opacity-60"
                             >
                               Confirmer
                             </button>
