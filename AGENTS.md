@@ -12,8 +12,9 @@ Documentation utilisateur & installation : `README.md`.
 - `npm run typecheck` — vérification TypeScript (`tsc --noEmit`).
 - `npm run lint` — ESLint (`eslint-config-next`).
 - `npm run test` — tests unitaires Vitest (`vitest run`).
+- `npm run sync:fiches` / `npm run sync:pull` — synchronisation locale PC ↔ Supabase 3-voies. Sous Windows PowerShell, pour passer des options : `npx tsx scripts/sync-fiches.ts --dry-run` (ou `npm run sync:fiches '--' --dry-run`) et `npx tsx scripts/sync-pull.ts --dry-run` (ou `npm run sync:pull '--' --dry-run`).
 
-## Structure actuelle (T4 — Assistant IA contextuel & insertion en 1 clic)
+## Structure actuelle (T5 — Synchronisation locale PC ↔ Supabase 3-voies)
 
 ```
 proxy.ts                       protège toutes les routes (pages, /schemas/*, /api/*) sauf /connexion, /auth/* et assets PWA
@@ -30,9 +31,14 @@ lib/schema-slug.ts             validation stricte isomorphe des noms de schémas
 lib/markdown.ts                pipeline Markdown serveur uniquement (import "server-only") : GFM, callouts, ancres TOC, rehype-sanitize strict, KaTeX (trust: false), extraction Mermaid et ::schema[...]
 lib/ia.ts                      client IA serveur uniquement (import "server-only") sans SDK : fetch OpenAI-compatible Groq → Gemini → OpenRouter (fallback 429/5xx/réseau, timeout 25 s, max_tokens 1500, troncature contexte 25 000 car.)
 lib/validation.ts              validateurs/sanitiseurs stricts (UUID, matières, fiches, tags, liste blanche PATCH sans source_hash)
+lib/sync-core.ts               cœur pur de synchronisation 3-voies : hash canonique sha256 ({ titre, resume, tags, contenu_md }, LF, sans favori), parsing/formatage YAML (gray-matter), décisions push/pull et parsing CLI
 lib/db/erreurs.ts              erreurs typées DB (ErreurConflit, ErreurIntrouvable, lecture code Postgres)
 lib/db/matieres.ts             CRUD RLS sur rev_matieres (gestion collisions 23505 et restrict 23503 -> 409)
 lib/db/fiches.ts               CRUD + recherche FTS français sur rev_fiches (FICHE_LIST_COLUMNS sans contenu_md/fts, PATCH sans source_hash)
+scripts/sync-client.ts         chargement .env.local (dotenv), client Supabase service_role local uniquement, résolution user_id par SYNC_USER_EMAIL, requêtes scopées .eq("user_id", userId)
+scripts/sync-fiches.ts         CLI PC → Supabase (--dry-run, --force <slug>, --dir) : crée matières/fiches, pousse diffs locaux, refuse mobile-newer/conflict (exit 1), préserve favori, ne supprime jamais les fiches distantes
+scripts/sync-pull.ts           CLI Supabase → PC (--dry-run, --force <slug>, --dir) : télécharge fiches distantes, avance source_hash par CAS optimiste sur mis_a_jour_le, écrit <slug>.remote.md en cas de conflit (exit 1)
+fiches/README.md               documentation du dossier fiches/<matiere-slug>/<fiche-slug>.md (frontmatter YAML, commandes PowerShell, règles 3-voies et résolution de conflits)
 app/layout.tsx                 fonts Google (Plus Jakarta Sans, JetBrains Mono), script pré-peinture thème, Nav sticky, meta PWA iOS
 app/globals.css                Tailwind v4 + tokens CSS sémantiques sombre (défaut) / clair « papier » + callouts + typographie .fiche-prose
 app/page.tsx                   bibliothèque serveur (charge matières + métadonnées fiches, repli propre si base non migrée)
@@ -72,6 +78,7 @@ tests/auth.test.ts             tests unitaires Vitest pour emailAutorise et requ
 tests/validation.test.ts       tests unitaires Vitest pour slugifier, validation matières/fiches, tags, allowlist PATCH et projection liste
 tests/markdown-security.test.ts tests unitaires Vitest pour GFM, callouts, KaTeX, Mermaid, ::schema et neutralisation XSS/traversal
 tests/ia.test.ts               tests unitaires Vitest pour lib/ia (fallback Groq/Gemini/OpenRouter, 503, troncature) et POST /api/ia (auth, validation, chargement serveur, sanitisation XSS)
+tests/sync-core.test.ts        tests unitaires Vitest pour lib/sync-core (hash canonique CRLF/LF, exclusion favori, round-trip YAML, décisions push/pull 3-voies, parsing CLI)
 ```
 
 ## Conventions
@@ -83,7 +90,14 @@ tests/ia.test.ts               tests unitaires Vitest pour lib/ia (fallback Groq
 - **Schémas isolés & lazy** : `mermaid` est chargé via `import("mermaid")` dans `MermaidBlock` (chunk async séparé, `securityLevel: "strict"`). `SchemaCard` valide le slug via `lib/schema-slug.ts` et ne monte `<iframe sandbox="allow-scripts">` qu'au clic.
 - **Poids minimal sur mobile** : les requêtes de liste et recherche sur `rev_fiches` utilisent exclusivement `FICHE_LIST_COLUMNS` (jamais `contenu_md` ni `fts`). Le CSS KaTeX est importé uniquement dans `app/fiches/layout.tsx`.
 - **Assistant IA serveur & sans SDK** : `lib/ia.ts` (`import "server-only"`) utilise `fetch` natif OpenAI-compatible (Groq → Gemini → OpenRouter). `POST /api/ia` (`maxDuration = 30`) charge toujours la fiche et les titres de la matière côté serveur via Supabase RLS (jamais depuis le client), borne la question à 2 000 car., tronque le contexte à 25 000 car. et renvoie `previewSegments` sanitisés via `lib/markdown.ts`.
-- **Intégrité synchro 3-voies** : `PATCH /api/fiches/[id]` filtre strictement les champs autorisés et ne modifie jamais `source_hash`, `user_id`, `id` ou `fts`.
+- **Intégrité synchro 3-voies (`lib/sync-core.ts`, `scripts/sync-*.ts`)** :
+  - `PATCH /api/fiches/[id]` filtre strictement les champs autorisés et ne modifie jamais `source_hash`, `user_id`, `id` ou `fts`.
+  - L'empreinte canonique `source_hash` est un `sha256` sur `{ titre, resume, tags, contenu_md }` normalisé en LF (insensible à CRLF Windows ; `favori`, `couleur` et `icone` sont exclus du hash). `favori` n'est appliqué qu'à la création initiale et jamais écrasé par `sync:fiches`.
+  - `sync:fiches` (`PC → Supabase`) applique les états `create` / `in-sync` / `repair-hash` / `push`, refuse avec code de sortie `1` sur `mobile-newer` ou `conflict` (sauf `--force <slug>`), et ne supprime jamais les fiches distantes absentes en local.
+  - `sync:pull` (`Supabase → PC`) applique `pull-new` / `in-sync` / `repair-hash` / `pull-update`, avance `source_hash` par compare-and-swap optimiste sur `mis_a_jour_le` (le trigger SQL laisse `mis_a_jour_le` intact lors d'un update seul de `source_hash`), et sur `conflict` laisse le fichier local intact en écrivant `<slug>.remote.md` à côté (code `1`, sauf `--force <slug>`).
+  - Les scripts CLI locaux utilisent `SUPABASE_SERVICE_ROLE_KEY` via `scripts/sync-client.ts` (jamais dans Vercel) et filtrent systématiquement chaque requête par `.eq("user_id", userId)`.
+  - Détails complets et procédure de fusion : `fiches/README.md`.
+- **Photos brutes locales** : `/scans/` est ignoré par `.gitignore` et ne doit jamais être versionné ni poussé sur GitHub.
 - **Base Supabase partagée** : tables strictement préfixées `rev_*`, aucune clé `service_role` dans Vercel ni dans le code web. Le script `supabase/schema.sql` est appliqué manuellement par l'utilisateur dans Supabase SQL Editor après substitution de `<email-autorise>`.
 - **Documentation** : mettre à jour `AGENTS.md` et `README.md` avant chaque commit.
 
@@ -96,4 +110,4 @@ Déclarées dans `.env.example` (ne jamais committer `.env*`, sauf `.env.example
 - `EMAILS_AUTORISES` — adresses Google autorisées, séparées par des virgules (vide = tout refusé).
 - `GROQ_API_KEY` — clé API Groq pour l'assistant IA (modèle configurable via `GROQ_MODEL`, défaut `llama-3.3-70b-versatile`).
 - `GEMINI_API_KEY`, `OPENROUTER_API_KEY` — fallbacks IA optionnels (modèles configurables via `GEMINI_MODEL` / `OPENROUTER_MODEL`).
-- `SUPABASE_SERVICE_ROLE_KEY`, `SYNC_USER_EMAIL` — uniquement en local (`.env.local`) pour les scripts de sync PC (T5), **jamais** dans Vercel.
+- `SUPABASE_SERVICE_ROLE_KEY`, `SYNC_USER_EMAIL` — uniquement en local (`.env.local`) pour les scripts de sync PC (`scripts/sync-fiches.ts`, `scripts/sync-pull.ts`), **jamais** dans Vercel.

@@ -37,3 +37,6 @@ next-env.d.ts
 # tooling
 .playwright-mcp/
 supabase/.temp/
+
+# Photos brutes locales (jamais versionnées)
+/scans/

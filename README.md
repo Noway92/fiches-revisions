@@ -19,6 +19,12 @@ PWA **mobile-first** (Next.js 16, Tailwind CSS v4, Supabase Auth/PostgreSQL) pou
   - Accessible depuis le bouton **IA** de chaque fiche : tiroir *bottom-sheet* sur mobile (`85dvh`) et panneau latéral sur ordinateur (`440px`), avec 4 actions rapides (*Expliquer plus simplement*, *Schéma Mermaid*, *5 questions de révision*, *Approfondir un point*) et un champ de question libre (session éphémère en mémoire limitée à 5 tours).
   - Contexte chargé exclusivement côté serveur par `ficheId` via Supabase RLS (contenu tronqué à 25 000 car. + titres des autres fiches de la même matière), client `fetch` OpenAI-compatible sans SDK avec fallback automatique **Groq** → **Gemini** → **OpenRouter** (`429`/`5xx`/réseau).
   - Chaque réponse est pré-rendue et sanitisée côté serveur (`lib/markdown.ts`, incluant KaTeX, encadrés, `<details>` et blocs Mermaid) avant clic explicite sur **« Ajouter à la fiche »** (`PATCH /api/fiches/[id]` sans modifier `source_hash` + `router.refresh()`).
+- **Synchronisation locale PC ↔ Supabase (`lib/sync-core.ts`, `scripts/sync-client.ts`, `scripts/sync-fiches.ts`, `scripts/sync-pull.ts`)** :
+  - Gestion de vos fiches en fichiers Markdown locaux avec frontmatter YAML dans `fiches/<matiere-slug>/<fiche-slug>.md` (format complet et procédure de fusion documentés dans [`fiches/README.md`](fiches/README.md)).
+  - **Protection anti-écrasement 3-voies via `source_hash`** : empreinte canonique `sha256` sur `{ titre, resume, tags, contenu_md }` normalisée en LF (insensible aux fins de ligne CRLF Windows ; `favori`, `couleur` et `icone` sont exclus du hash, et `favori` n'est appliqué qu'à la création initiale sans jamais être écrasé par un push).
+  - `scripts/sync-fiches.ts` (`PC → Supabase`) : crée les matières/fiches absentes, pousse uniquement les modifications locales sans conflit, répare `source_hash` si identique, **refuse d'écraser** toute fiche modifiée sur mobile (`mobile-newer`) ou divergente (`conflict`, code sortie `1`, sauf `--force <slug>`), et ne supprime jamais les fiches distantes absentes en local.
+  - `scripts/sync-pull.ts` (`Supabase → PC`) : télécharge les fiches créées ou modifiées sur l'application, avance `source_hash` par *compare-and-swap* optimiste sur `mis_a_jour_le` (sans altérer `mis_a_jour_le`), et en cas de conflit local n'écrase pas le fichier `.md` mais écrit `<fiche-slug>.remote.md` à côté (code sortie `1`, sauf `--force <slug>`).
+  - Les photos brutes locales placées dans `scans/` sont ignorées par Git (`/scans/` dans `.gitignore`) et ne sont jamais versionnées.
 - **API protégée (`/api/matieres`, `/api/fiches`, `/api/apercu`, `/api/ia`)** :
   - Toutes les routes vérifient `requireUser()` (session Supabase + liste blanche `EMAILS_AUTORISES`), valident les UUID et sanitifient les entrées (`PATCH /api/fiches/[id]` n'accepte jamais `source_hash`, `user_id`, `id` ni `fts`).
 - **Base de données & PWA** :
@@ -37,33 +43,67 @@ PWA **mobile-first** (Next.js 16, Tailwind CSS v4, Supabase Auth/PostgreSQL) pou
 | `/api/apercu` | `POST` | Rendre un aperçu Markdown/KaTeX sécurisé côté serveur (payload ≤ 100 000 car.) |
 | `/api/ia` | `POST` | Assistant IA contextuel (contexte chargé côté serveur par `ficheId`, fallback Groq/Gemini/OpenRouter, aperçu sanitisé) |
 
-## Mise en place locale
+## Checklist d'activation manuelle (local, Supabase & Vercel)
 
-1. Installer les dépendances :
+1. **Installer les dépendances** :
    ```bash
-   npm install
+   npm ci
    ```
-2. Copier `.env.example` vers `.env.local` et renseigner les variables :
-   - `NEXT_PUBLIC_SUPABASE_URL`
-   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   - `EMAILS_AUTORISES` (ex. `prenom.nom@gmail.com`)
-   - `GROQ_API_KEY` (et optionnellement `GEMINI_API_KEY`, `OPENROUTER_API_KEY` pour l'assistant IA)
-   - En local uniquement (pour la synchro PC à venir en T5) : `SUPABASE_SERVICE_ROLE_KEY` et `SYNC_USER_EMAIL`. Ne jamais les ajouter dans Vercel.
-3. **Migration SQL (manuelle)** :
-   - Ouvrir `supabase/schema.sql`, remplacer `<email-autorise>` par votre adresse Gmail en minuscules, puis exécuter le script dans **Supabase → SQL Editor**.
-   - Le script est strictement additif et idempotent (tables `rev_*` uniquement).
-4. **Configuration Auth Supabase** :
-   - Dans **Supabase → Authentication → URL Configuration**, vérifier que `http://localhost:3000/**` ainsi que vos URLs Vercel (production et previews) figurent dans les *Redirect URLs*.
+2. **Appliquer la migration SQL (manuelle)** :
+   - Ouvrir `supabase/schema.sql`, remplacer chaque occurrence de `<email-autorise>` par votre adresse Gmail en minuscules (ex. `'prenom.nom@gmail.com'`), puis exécuter le script dans **Supabase → SQL Editor**.
+   - Le script est strictement additif et idempotent (tables `rev_matieres` et `rev_fiches` uniquement).
+3. **Configurer les URLs de redirection Supabase Auth** :
+   - Dans **Supabase → Authentication → URL Configuration**, vérifier le *Site URL* (URL de production) et ajouter dans *Redirect URLs* :
+     - `http://localhost:3000/**`
+     - l'URL de production Vercel (ex. `https://<votre-app>.vercel.app/**`)
+     - les previews Vercel (ex. `https://*-<votre-equipe>.vercel.app/**`)
+4. **Configurer `.env.local` et les variables d'environnement Vercel** :
+   - Copier `.env.example` vers `.env.local` (jamais commité).
+   - **Dans `.env.local` ET dans Vercel (Settings → Environment Variables)** :
+     - `NEXT_PUBLIC_SUPABASE_URL` — URL du projet Supabase (`eu-west-3`)
+     - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — clé publique `anon` / Publishable
+     - `EMAILS_AUTORISES` — adresse(s) Google autorisée(s), séparées par des virgules (ex. `prenom.nom@gmail.com`)
+     - `GROQ_API_KEY` — clé API Groq pour l'assistant IA (`GROQ_MODEL` optionnel)
+     - `GEMINI_API_KEY`, `OPENROUTER_API_KEY` *(optionnels)* — fallbacks IA automatiques (`GEMINI_MODEL` / `OPENROUTER_MODEL` optionnels)
+   - **Uniquement en local dans `.env.local` (ne JAMAIS ajouter sur Vercel)** pour les scripts de synchronisation PC :
+     - `SUPABASE_SERVICE_ROLE_KEY` — clé `service_role` Supabase (utilisée uniquement par `scripts/sync-client.ts`, qui filtre chaque requête par `.eq("user_id", userId)`)
+     - `SYNC_USER_EMAIL` — adresse email de votre compte Supabase (après une première connexion Google sur l'application)
+
+## Synchronisation PC ↔ Supabase (Windows PowerShell)
+
+Guide complet du format frontmatter YAML, du tableau des règles 3-voies et de la résolution de conflits : [`fiches/README.md`](fiches/README.md).
+
+Sous Windows PowerShell, privilégier `npx tsx` directement ou entourer `--` de guillemets simples (`'--'`) avec `npm run` :
+
+```powershell
+# Prévisualisation sans écriture (dry-run)
+npx tsx scripts/sync-fiches.ts --dry-run
+npx tsx scripts/sync-pull.ts --dry-run
+
+# Équivalents via npm run dans PowerShell
+npm run sync:fiches '--' --dry-run
+npm run sync:pull '--' --dry-run
+
+# Synchronisation réelle
+npx tsx scripts/sync-fiches.ts
+npx tsx scripts/sync-pull.ts
+
+# Forcer une fiche précise après vérification d'un conflit
+npx tsx scripts/sync-fiches.ts --force <matiere-slug>/<fiche-slug>
+npx tsx scripts/sync-pull.ts --force <matiere-slug>/<fiche-slug>
+```
 
 ## Commandes
 
 ```bash
-npm run dev        # Serveur de développement (port 3000)
-npm run typecheck  # Vérification TypeScript (tsc --noEmit)
-npm run lint       # ESLint
-npm run test       # Tests unitaires Vitest
-npm run build      # Build de production
-npm run start      # Serveur de production
+npm run dev          # Serveur de développement (port 3000)
+npm run typecheck    # Vérification TypeScript (tsc --noEmit)
+npm run lint         # ESLint
+npm run test         # Tests unitaires Vitest
+npm run build        # Build de production
+npm run start        # Serveur de production
+npm run sync:fiches  # Pousser fiches/ vers Supabase (3-voies)
+npm run sync:pull    # Télécharger les fiches Supabase vers fiches/
 ```
 
 Sous Windows PowerShell, pour choisir un port précis : `npx next dev -p 3123` ou `npx next start -p 3123`.
