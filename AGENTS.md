@@ -14,7 +14,7 @@ Documentation utilisateur & installation : `README.md`.
 - `npm run test` — tests unitaires Vitest (`vitest run`).
 - `npm run sync:fiches` / `npm run sync:pull` — synchronisation locale PC ↔ Supabase 3-voies. Sous Windows PowerShell, pour passer des options : `npx tsx scripts/sync-fiches.ts --dry-run` (ou `npm run sync:fiches '--' --dry-run`) et `npx tsx scripts/sync-pull.ts --dry-run` (ou `npm run sync:pull '--' --dry-run`).
 
-## Structure actuelle (T5 — Synchronisation locale PC ↔ Supabase 3-voies)
+## Structure actuelle (V1 + Mode hors-ligne lecture seule)
 
 ```
 proxy.ts                       protège toutes les routes (pages, /schemas/*, /api/*) sauf /connexion, /hors-ligne (coquille vide), /auth/* et assets PWA
@@ -50,7 +50,7 @@ app/fiches/layout.tsx          charge katex/dist/katex.min.css uniquement sur le
 app/fiches/[id]/page.tsx       lecteur RSC (valide UUID, charge fiche/matières, rend Markdown/KaTeX côté serveur)
 app/fiches/[id]/loading.tsx    squelette léger de lecture de fiche
 app/fiches/nouvelle/page.tsx   création de fiche (charge matières côté serveur + FicheEditor mode="create")
-app/components/Nav.tsx         en-tête sticky givré avec safe-area, raccourci +, ThemeToggle et déconnexion (masqué sur /connexion)
+app/components/Nav.tsx         en-tête sticky givré avec safe-area, raccourci +, ThemeToggle et déconnexion avec purge IndexedDB (masqué sur /connexion et /hors-ligne)
 app/components/ThemeToggle.tsx bascule instantanée sombre / clair sans flash (localStorage + dataset.theme + colorScheme)
 app/components/MatiereIcon.tsx registre d'icônes Lucide pour les matières
 app/components/FicheCard.tsx   carte de fiche épurée (matière, titre, résumé 2 lignes, tags, date courte, étoile favori optimiste)
@@ -96,7 +96,7 @@ tests/offline-cache.test.ts    tests unitaires Vitest pour lib/hors-ligne (versi
 - **Sécurité auth** : `proxy.ts` protège toutes les routes (y compris `/schemas/*` et `/api/*`), avec échec fermé (401/307) si les variables Supabase manquent. Toute route `/api/*` appelle `requireUser()` en défense-en-profondeur.
 - **Pipeline Markdown serveur unique** : `lib/markdown.ts` commence par `import "server-only"` (0 Ko de unified/remark/rehype/KaTeX dans les bundles clients). L'ordre strict est `remark-parse` → `remark-gfm` → `remark-math` → callouts → `remark-rehype` → `rehype-raw` → ancres TOC → `rehype-sanitize` → `rehype-katex` (`trust: false`) → `rehype-stringify`.
 - **Schémas isolés & lazy** : `mermaid` est chargé via `import("mermaid")` dans `MermaidBlock` (chunk async séparé, `securityLevel: "strict"`). `SchemaCard` valide le slug via `lib/schema-slug.ts` et ne monte `<iframe sandbox="allow-scripts">` qu'au clic.
-- **Poids minimal sur mobile** : les requêtes de liste et recherche sur `rev_fiches` utilisent exclusivement `FICHE_LIST_COLUMNS` (jamais `contenu_md` ni `fts`). Le CSS KaTeX est importé uniquement dans `app/fiches/layout.tsx`.
+- **Poids minimal sur mobile** : les requêtes de liste et recherche sur `rev_fiches` utilisent exclusivement `FICHE_LIST_COLUMNS` (jamais `contenu_md` ni `fts`). Le CSS KaTeX est importé uniquement dans `app/fiches/layout.tsx` et `app/hors-ligne/page.tsx` (absent de `/`).
 - **Assistant IA serveur & sans SDK** : `lib/ia.ts` (`import "server-only"`) utilise `fetch` natif OpenAI-compatible (Groq → Gemini → OpenRouter). `POST /api/ia` (`maxDuration = 30`) charge toujours la fiche et les titres de la matière côté serveur via Supabase RLS (jamais depuis le client), borne la question à 2 000 car., tronque le contexte à 25 000 car. et renvoie `previewSegments` sanitisés via `lib/markdown.ts`.
 - **Intégrité synchro 3-voies (`lib/sync-core.ts`, `scripts/sync-*.ts`)** :
   - `PATCH /api/fiches/[id]` filtre strictement les champs autorisés et ne modifie jamais `source_hash`, `user_id`, `id` ou `fts`.

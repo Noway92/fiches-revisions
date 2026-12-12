@@ -7,6 +7,13 @@ const DB_VERSION = 1;
 const STORE_NAME = "snapshot";
 const SNAPSHOT_KEY = "courant";
 
+// Incrémenté à chaque purge (déconnexion / /connexion / 401-403) pour empêcher une requête en vol de réécrire IndexedDB.
+let generationPurge = 0;
+
+export function obtenirGenerationPurge(): number {
+  return generationPurge;
+}
+
 function ouvrirBase(): Promise<IDBDatabase | null> {
   if (typeof window === "undefined" || typeof window.indexedDB === "undefined") {
     return Promise.resolve(null);
@@ -53,6 +60,10 @@ export async function lireSnapshotHorsLigne(): Promise<SnapshotHorsLigne | null>
       };
       req.onerror = () => resolve(null);
       tx.oncomplete = () => db.close();
+      tx.onerror = () => {
+        db.close();
+        resolve(null);
+      };
       tx.onabort = () => {
         db.close();
         resolve(null);
@@ -64,9 +75,21 @@ export async function lireSnapshotHorsLigne(): Promise<SnapshotHorsLigne | null>
   });
 }
 
-export async function ecrireSnapshotHorsLigne(snapshot: SnapshotHorsLigne): Promise<boolean> {
+export async function ecrireSnapshotHorsLigne(
+  snapshot: SnapshotHorsLigne,
+  generationAttendue?: number,
+): Promise<boolean> {
+  if (generationAttendue !== undefined && generationAttendue !== generationPurge) {
+    return false;
+  }
+
   const db = await ouvrirBase();
   if (!db) return false;
+
+  if (generationAttendue !== undefined && generationAttendue !== generationPurge) {
+    db.close();
+    return false;
+  }
 
   return new Promise((resolve) => {
     try {
@@ -92,6 +115,7 @@ export async function ecrireSnapshotHorsLigne(snapshot: SnapshotHorsLigne): Prom
 }
 
 export async function viderCacheHorsLigne(): Promise<void> {
+  generationPurge += 1;
   const db = await ouvrirBase();
   if (!db) return;
 

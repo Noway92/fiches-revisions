@@ -3,33 +3,74 @@
 const CACHE = "fiches-revisions-v2";
 const URL_HORS_LIGNE = "/hors-ligne";
 
+async function cacherAssetStatique(cache, assetUrl) {
+  const deja = await cache.match(assetUrl);
+  if (deja) return deja;
+  const r = await fetch(assetUrl);
+  if (!r.ok || r.redirected) {
+    throw new Error(`Asset statique indisponible: ${assetUrl}`);
+  }
+  await cache.put(assetUrl, r.clone());
+  return r;
+}
+
+async function precacherPolicesDepuisCss(cache, cssUrl, cssText) {
+  const polices = new Set();
+  const baseUrl = new URL(cssUrl, self.location.origin);
+  const regex = /url\(\s*["']?([^)"']+\.woff2(?:\?[^)"']*)?)["']?\s*\)/gi;
+  let match = regex.exec(cssText);
+  while (match !== null) {
+    try {
+      const resolu = new URL(match[1], baseUrl);
+      if (
+        resolu.origin === self.location.origin &&
+        resolu.pathname.startsWith("/_next/static/")
+      ) {
+        polices.add(`${resolu.pathname}${resolu.search}`);
+      }
+    } catch {
+      // URL relative malformée ignorée.
+    }
+    match = regex.exec(cssText);
+  }
+
+  await Promise.allSettled(
+    Array.from(polices).map((policeUrl) => cacherAssetStatique(cache, policeUrl)),
+  );
+}
+
 async function precacherCoquilleHorsLigne() {
   const cache = await caches.open(CACHE);
   try {
     const res = await fetch(URL_HORS_LIGNE, { cache: "no-store" });
-    if (!res.ok) return;
+    if (!res.ok || res.redirected) return;
     const html = await res.clone().text();
-    await cache.put(URL_HORS_LIGNE, res);
 
-    // Pré-cache tous les chunks CSS (dont KaTeX) et JS nécessaires à /hors-ligne dès l'installation.
-    const urls = new Set();
+    const assets = new Set();
     const regex = /(?:src|href)="(\/_next\/static\/[^"]+)"/g;
     let match = regex.exec(html);
     while (match !== null) {
-      urls.add(match[1]);
+      assets.add(match[1]);
       match = regex.exec(html);
     }
 
+    // Commit atomique : on ne publie /hors-ligne en cache que si tous ses chunks CSS/JS sont bien récupérés.
+    const cssTextes = [];
+    for (const assetUrl of assets) {
+      const reponseAsset = await cacherAssetStatique(cache, assetUrl);
+      if (assetUrl.endsWith(".css")) {
+        cssTextes.push({ assetUrl, texte: await reponseAsset.clone().text() });
+      }
+    }
+
+    await cache.put(URL_HORS_LIGNE, res);
+
+    // Pré-cache les polices .woff2 (dont KaTeX) référencées dans les CSS de /hors-ligne.
     await Promise.allSettled(
-      Array.from(urls).map(async (assetUrl) => {
-        const deja = await cache.match(assetUrl);
-        if (deja) return;
-        const r = await fetch(assetUrl);
-        if (r.ok) await cache.put(assetUrl, r);
-      }),
+      cssTextes.map(({ assetUrl, texte }) => precacherPolicesDepuisCss(cache, assetUrl, texte)),
     );
   } catch {
-    // Hors-ligne au moment de l'install : le pré-cache se refera à la prochaine mise à jour.
+    // Hors-ligne ou réseau instable : on conserve l'éventuelle coquille précédente intacte.
   }
 }
 
@@ -42,9 +83,20 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((noms) => Promise.all(noms.filter((n) => n !== CACHE).map((n) => caches.delete(n))))
-      .then(() => precacherCoquilleHorsLigne())
+      .then(async () => {
+        const cache = await caches.open(CACHE);
+        if (!(await cache.match(URL_HORS_LIGNE))) {
+          await precacherCoquilleHorsLigne();
+        }
+      })
       .then(() => self.clients.claim()),
   );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "REFRESH_OFFLINE_SHELL") {
+    event.waitUntil(precacherCoquilleHorsLigne());
+  }
 });
 
 self.addEventListener("fetch", (event) => {
@@ -59,7 +111,7 @@ self.addEventListener("fetch", (event) => {
         const enCache = await cache.match(requete);
         if (enCache) return enCache;
         const reponse = await fetch(requete);
-        if (reponse.ok) cache.put(requete, reponse.clone());
+        if (reponse.ok && !reponse.redirected) cache.put(requete, reponse.clone());
         return reponse;
       }),
     );

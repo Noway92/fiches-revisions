@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { lireSnapshotHorsLigne } from "@/lib/cache-hors-ligne";
 import {
+  cheminRetourValide,
   extraireFicheIdDepuisPathname,
   filtrerFichesHorsLigne,
   type FicheHorsLigne,
@@ -36,12 +37,6 @@ function abonnerStatutReseau(onChange: () => void): () => void {
 
 function lireStatutReseau(): boolean {
   return typeof navigator !== "undefined" ? navigator.onLine : false;
-}
-
-function cheminRetourValide(valeur: string | null): string | null {
-  if (!valeur || !valeur.startsWith("/") || valeur.startsWith("//")) return null;
-  if (valeur === "/hors-ligne") return "/";
-  return valeur;
 }
 
 function formaterDateCourte(iso: string): string {
@@ -88,7 +83,10 @@ export default function HorsLigneApp() {
     let actif = true;
     const depuisParam =
       typeof window !== "undefined"
-        ? cheminRetourValide(new URLSearchParams(window.location.search).get("depuis"))
+        ? cheminRetourValide(
+            new URLSearchParams(window.location.search).get("depuis"),
+            window.location.origin,
+          )
         : null;
     const cheminInitial =
       depuisParam ?? (typeof window !== "undefined" ? window.location.pathname : "/");
@@ -171,7 +169,10 @@ export default function HorsLigneApp() {
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-4 pb-2.5">
           <button
             type="button"
-            onClick={() => setFicheActiveId(null)}
+            onClick={() => {
+              setSommaireOuvert(false);
+              setFicheActiveId(null);
+            }}
             className="inline-flex min-h-11 items-center gap-2.5 rounded-xl pr-2 text-left text-text"
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
@@ -273,8 +274,8 @@ export default function HorsLigneApp() {
             />
           ) : null}
 
-          <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start lg:gap-8">
-            <article className="min-w-0 max-w-3xl">
+          <div className="lg:flex lg:items-start lg:justify-between lg:gap-10">
+            <article className="min-w-0 flex-1 max-w-3xl">
               <header className="mb-6 border-b border-border pb-5">
                 {(() => {
                   const matiere = matieresParId.get(ficheActive.matiere_id);

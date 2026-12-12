@@ -66,16 +66,17 @@ export async function GET(request: NextRequest) {
       }),
     );
 
+    const versionFinale = calculerVersionSnapshot(matieres, fichesCompletes);
     const snapshot: SnapshotHorsLigne = {
       schemaVersion: 1,
-      version,
+      version: versionFinale,
       synchroniseLe: new Date().toISOString(),
       matieres,
       fiches: fichesHorsLigne,
     };
 
     return NextResponse.json(
-      { aJour: false, version, snapshot },
+      { aJour: false, version: versionFinale, snapshot },
       { status: 200, headers: HEADERS_PRIVES },
     );
   } catch (err) {

@@ -1,6 +1,15 @@
 "use client";
 
-import { AlertTriangle, Maximize2, Minus, Plus, RotateCcw, Workflow, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Maximize2,
+  Minus,
+  Plus,
+  RotateCcw,
+  WifiOff,
+  Workflow,
+  X,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import {
   abonnerThemeDocument,
@@ -19,9 +28,10 @@ function nettoyerNoeudErreurMermaid(id: string) {
 
 interface MermaidBlockProps {
   code: string;
+  horsLigne?: boolean;
 }
 
-export default function MermaidBlock({ code }: MermaidBlockProps) {
+export default function MermaidBlock({ code, horsLigne = false }: MermaidBlockProps) {
   const reactId = useId();
   const conteneurRef = useRef<HTMLDivElement | null>(null);
   const compteurRenduRef = useRef(0);
@@ -34,6 +44,7 @@ export default function MermaidBlock({ code }: MermaidBlockProps) {
   );
   const [svg, setSvg] = useState<string | null>(null);
   const [erreur, setErreur] = useState<string | null>(null);
+  const [indispoHorsLigne, setIndispoHorsLigne] = useState(false);
   const [pleinEcran, setPleinEcran] = useState(false);
   const [zoom, setZoom] = useState(1);
 
@@ -71,31 +82,41 @@ export default function MermaidBlock({ code }: MermaidBlockProps) {
       .catch(() => undefined)
       .then(async () => {
         if (annule) return;
-        const { default: mermaid } = await import("mermaid");
-        if (annule) return;
-
-        mermaid.initialize({
-          startOnLoad: false,
-          securityLevel: "strict",
-          theme: theme === "dark" ? "dark" : "default",
-          fontFamily: "inherit",
-        });
-
         try {
+          const { default: mermaid } = await import("mermaid");
+          if (annule) return;
+
+          mermaid.initialize({
+            startOnLoad: false,
+            securityLevel: "strict",
+            theme: theme === "dark" ? "dark" : "default",
+            fontFamily: "inherit",
+          });
+
           const { svg: renduSvg } = await mermaid.render(idPropre, code);
           if (!annule) {
             setSvg(renduSvg);
             setErreur(null);
+            setIndispoHorsLigne(false);
           }
         } catch (err) {
           nettoyerNoeudErreurMermaid(idPropre);
           if (!annule) {
             setSvg(null);
-            setErreur(
-              err instanceof Error
-                ? err.message
-                : "Syntaxe Mermaid invalide.",
-            );
+            const message = err instanceof Error ? err.message : "";
+            const estOffline =
+              horsLigne ||
+              (typeof navigator !== "undefined" && !navigator.onLine) ||
+              /ChunkLoadError|Failed to fetch dynamically imported module|Loading chunk/i.test(
+                message,
+              );
+            if (estOffline) {
+              setIndispoHorsLigne(true);
+              setErreur(null);
+            } else {
+              setIndispoHorsLigne(false);
+              setErreur(message || "Syntaxe Mermaid invalide.");
+            }
           }
         }
       });
@@ -105,7 +126,7 @@ export default function MermaidBlock({ code }: MermaidBlockProps) {
     return () => {
       annule = true;
     };
-  }, [visible, code, theme, reactId]);
+  }, [visible, code, theme, reactId, horsLigne]);
 
   useEffect(() => {
     if (!pleinEcran) return;
@@ -152,7 +173,24 @@ export default function MermaidBlock({ code }: MermaidBlockProps) {
           ) : null}
         </div>
 
-        {erreur ? (
+        {indispoHorsLigne ? (
+          <div className="space-y-3 p-4">
+            <div className="flex items-start gap-2 rounded-xl border border-border bg-bg px-3 py-2.5 text-xs text-text-muted">
+              <WifiOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <div className="min-w-0">
+                <p className="font-semibold text-text">
+                  Rendu Mermaid indisponible hors-ligne
+                </p>
+                <p className="mt-0.5">
+                  Ouvre une fois un schéma Mermaid en ligne pour mettre le moteur en cache.
+                </p>
+              </div>
+            </div>
+            <pre className="overflow-x-auto rounded-xl border border-border bg-bg p-3 font-mono text-xs leading-relaxed text-text">
+              <code>{code}</code>
+            </pre>
+          </div>
+        ) : erreur ? (
           <div className="space-y-3 p-4">
             <div
               role="alert"

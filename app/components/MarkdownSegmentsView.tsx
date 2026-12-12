@@ -17,7 +17,13 @@ export default function MarkdownSegmentsView({
     <div className={className}>
       {segments.map((segment, index) => {
         if (segment.type === "mermaid") {
-          return <MermaidBlock key={`mermaid-${index}`} code={segment.code} />;
+          return (
+            <MermaidBlock
+              key={`mermaid-${index}`}
+              code={segment.code}
+              horsLigne={horsLigne}
+            />
+          );
         }
         if (segment.type === "schema") {
           return (

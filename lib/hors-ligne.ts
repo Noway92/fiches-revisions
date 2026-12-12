@@ -37,14 +37,15 @@ export function normaliserPourRecherche(texte: string): string {
 }
 
 export function extraireTexteRecherche(markdown: string): string {
-  const sansFences = markdown
-    .replace(/```[\s\S]*?```/g, " ")
+  const sansMermaid = markdown
+    .replace(/```mermaid\b[\s\S]*?```/gi, " ")
+    .replace(/```[a-z0-9_-]*/gi, " ")
     .replace(/::schema\[[^\]]+\]/g, " ")
     .replace(/<[^>]+>/g, " ")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/[#>*_`~$|]/g, " ");
+    .replace(/[#>*`~$|]/g, " ");
 
-  return normaliserPourRecherche(sansFences).slice(0, MAX_TEXTE_RECHERCHE);
+  return normaliserPourRecherche(sansMermaid).slice(0, MAX_TEXTE_RECHERCHE);
 }
 
 // Signature déterministe légère calculée uniquement depuis les métadonnées (évite de relire/rendre contenu_md si rien n'a changé).
@@ -82,6 +83,29 @@ export function calculerVersionSnapshot(
 export function extraireFicheIdDepuisPathname(pathname: string): string | null {
   const match = REGEX_FICHE_PATH.exec(pathname);
   return match ? match[1] : null;
+}
+
+// Validation anti open-redirect pour ?depuis= sur la route publique /hors-ligne.
+export function cheminRetourValide(valeur: string | null, origin: string): string | null {
+  if (!valeur || !valeur.startsWith("/") || valeur.startsWith("//")) return null;
+  if (/[\x00-\x1f\\]/.test(valeur)) return null;
+  try {
+    const parsed = new URL(valeur, origin);
+    if (parsed.origin !== origin) return null;
+    const path = parsed.pathname;
+    if (
+      path === "/hors-ligne" ||
+      path.startsWith("/hors-ligne/") ||
+      path.startsWith("/api/") ||
+      path.startsWith("/auth/") ||
+      path.startsWith("/schemas/")
+    ) {
+      return null;
+    }
+    return path;
+  } catch {
+    return null;
+  }
 }
 
 export function filtrerFichesHorsLigne(
