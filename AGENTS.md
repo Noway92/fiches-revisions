@@ -13,13 +13,13 @@ Documentation utilisateur & installation : `README.md`.
 - `npm run lint` — ESLint (`eslint-config-next`).
 - `npm run test` — tests unitaires Vitest (`vitest run`).
 
-## Structure actuelle (T3 — Lecteur de fiche & Éditeur mobile)
+## Structure actuelle (T4 — Assistant IA contextuel & insertion en 1 clic)
 
 ```
 proxy.ts                       protège toutes les routes (pages, /schemas/*, /api/*) sauf /connexion, /auth/* et assets PWA
 next.config.ts                 rendu dynamique standard (sans cacheComponents) + en-têtes CSP/nosniff/no-store sur /schemas/:path*
 vercel.json                    région Paris ("cdg1")
-vitest.config.ts               config Vitest (alias @ + mock server-only pour tests/markdown-security.test.ts)
+vitest.config.ts               config Vitest (alias @ + mock server-only pour tests/markdown-security.test.ts et tests/ia.test.ts)
 lib/auth.ts                    liste blanche EMAILS_AUTORISES + helper requireUser() (401/403) pour routes /api/*
 lib/supabase.ts                client Supabase serveur (@supabase/ssr + cookies, clé anon + RLS)
 lib/supabase-navigateur.ts     client Supabase navigateur (utilisé sur /connexion)
@@ -28,6 +28,7 @@ lib/types.ts                   types Matiere, FicheListItem (sans contenu_md/fts
 lib/slug.ts                    générateur de slugs ASCII français (accents, ligatures, fallback sûr)
 lib/schema-slug.ts             validation stricte isomorphe des noms de schémas HTML (/^[a-z0-9][a-z0-9_-]*\.html$/i)
 lib/markdown.ts                pipeline Markdown serveur uniquement (import "server-only") : GFM, callouts, ancres TOC, rehype-sanitize strict, KaTeX (trust: false), extraction Mermaid et ::schema[...]
+lib/ia.ts                      client IA serveur uniquement (import "server-only") sans SDK : fetch OpenAI-compatible Groq → Gemini → OpenRouter (fallback 429/5xx/réseau, timeout 25 s, max_tokens 1500, troncature contexte 25 000 car.)
 lib/validation.ts              validateurs/sanitiseurs stricts (UUID, matières, fiches, tags, liste blanche PATCH sans source_hash)
 lib/db/erreurs.ts              erreurs typées DB (ErreurConflit, ErreurIntrouvable, lecture code Postgres)
 lib/db/matieres.ts             CRUD RLS sur rev_matieres (gestion collisions 23505 et restrict 23503 -> 409)
@@ -50,13 +51,15 @@ app/components/MarkdownSegmentsView.tsx rendu des segments MarkdownSegment[] (HT
 app/components/MermaidBlock.tsx chargement paresseux de mermaid (IntersectionObserver + import() + securityLevel: "strict") + modale plein écran zoomable
 app/components/SchemaCard.tsx  carte légère click-to-load pour public/schemas/*.html (iframe sandbox="allow-scripts" uniquement au clic)
 app/components/TocSheet.tsx    sommaire sticky sur PC (TocSidebar) et tiroir bottom-sheet sur mobile (TocMobileSheet)
+app/components/IaSheet.tsx     tiroir IA (bottom-sheet mobile / panneau latéral PC) : 4 actions rapides, question libre, 5 tours en mémoire, aperçu MarkdownSegmentsView, insertion 1 clic via PATCH sans source_hash + router.refresh()
 app/components/FicheEditor.tsx éditeur mobile Markdown (<textarea> + barre de raccourcis + onglet Aperçu via POST /api/apercu, PATCH sans source_hash)
-app/components/FicheReader.tsx lecteur mobile-first (favori optimiste, sommaire, édition inline, suppression confirmée, point d'accroche iaSlot pour T4)
+app/components/FicheReader.tsx lecteur mobile-first (favori optimiste, sommaire, déclencheur IA, édition inline, suppression confirmée)
 app/api/matieres/route.ts      GET, POST matières (requireUser)
 app/api/matieres/[id]/route.ts PATCH, DELETE matière (UUID vérifié, 409 sur 23503)
 app/api/fiches/route.ts        GET (?q=&matiereId=&tag=&favori=1, sans contenu_md/fts), POST fiche (requireUser)
 app/api/fiches/[id]/route.ts   GET, PATCH (sans jamais modifier source_hash), DELETE fiche (requireUser)
 app/api/apercu/route.ts        POST aperçu Markdown serveur (requireUser, payload borné à 100 000 car.)
+app/api/ia/route.ts            POST assistant IA contextuel (requireUser, maxDuration=30, chargement fiche + titres matière côté serveur, retour markdown + previewSegments sanitisés)
 app/connexion/                 page de connexion Google OAuth mobile-first
 app/auth/callback/route.ts     échange de code OAuth + vérification liste blanche (déconnecte si refusé)
 app/auth/deconnexion/route.ts  déconnexion POST + redirection 303 vers /connexion
@@ -68,6 +71,7 @@ tests/mocks/server-only.ts     mock Vitest pour server-only
 tests/auth.test.ts             tests unitaires Vitest pour emailAutorise et requireUser
 tests/validation.test.ts       tests unitaires Vitest pour slugifier, validation matières/fiches, tags, allowlist PATCH et projection liste
 tests/markdown-security.test.ts tests unitaires Vitest pour GFM, callouts, KaTeX, Mermaid, ::schema et neutralisation XSS/traversal
+tests/ia.test.ts               tests unitaires Vitest pour lib/ia (fallback Groq/Gemini/OpenRouter, 503, troncature) et POST /api/ia (auth, validation, chargement serveur, sanitisation XSS)
 ```
 
 ## Conventions
@@ -78,6 +82,7 @@ tests/markdown-security.test.ts tests unitaires Vitest pour GFM, callouts, KaTeX
 - **Pipeline Markdown serveur unique** : `lib/markdown.ts` commence par `import "server-only"` (0 Ko de unified/remark/rehype/KaTeX dans les bundles clients). L'ordre strict est `remark-parse` → `remark-gfm` → `remark-math` → callouts → `remark-rehype` → `rehype-raw` → ancres TOC → `rehype-sanitize` → `rehype-katex` (`trust: false`) → `rehype-stringify`.
 - **Schémas isolés & lazy** : `mermaid` est chargé via `import("mermaid")` dans `MermaidBlock` (chunk async séparé, `securityLevel: "strict"`). `SchemaCard` valide le slug via `lib/schema-slug.ts` et ne monte `<iframe sandbox="allow-scripts">` qu'au clic.
 - **Poids minimal sur mobile** : les requêtes de liste et recherche sur `rev_fiches` utilisent exclusivement `FICHE_LIST_COLUMNS` (jamais `contenu_md` ni `fts`). Le CSS KaTeX est importé uniquement dans `app/fiches/layout.tsx`.
+- **Assistant IA serveur & sans SDK** : `lib/ia.ts` (`import "server-only"`) utilise `fetch` natif OpenAI-compatible (Groq → Gemini → OpenRouter). `POST /api/ia` (`maxDuration = 30`) charge toujours la fiche et les titres de la matière côté serveur via Supabase RLS (jamais depuis le client), borne la question à 2 000 car., tronque le contexte à 25 000 car. et renvoie `previewSegments` sanitisés via `lib/markdown.ts`.
 - **Intégrité synchro 3-voies** : `PATCH /api/fiches/[id]` filtre strictement les champs autorisés et ne modifie jamais `source_hash`, `user_id`, `id` ou `fts`.
 - **Base Supabase partagée** : tables strictement préfixées `rev_*`, aucune clé `service_role` dans Vercel ni dans le code web. Le script `supabase/schema.sql` est appliqué manuellement par l'utilisateur dans Supabase SQL Editor après substitution de `<email-autorise>`.
 - **Documentation** : mettre à jour `AGENTS.md` et `README.md` avant chaque commit.
@@ -89,6 +94,6 @@ Déclarées dans `.env.example` (ne jamais committer `.env*`, sauf `.env.example
 - `NEXT_PUBLIC_SUPABASE_URL` — URL du projet Supabase (`eu-west-3`).
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — clé publique `anon` / Publishable.
 - `EMAILS_AUTORISES` — adresses Google autorisées, séparées par des virgules (vide = tout refusé).
-- `GROQ_API_KEY` — clé API Groq pour l'assistant IA (T4).
-- `GEMINI_API_KEY`, `OPENROUTER_API_KEY` — fallbacks IA optionnels (T4).
+- `GROQ_API_KEY` — clé API Groq pour l'assistant IA (modèle configurable via `GROQ_MODEL`, défaut `llama-3.3-70b-versatile`).
+- `GEMINI_API_KEY`, `OPENROUTER_API_KEY` — fallbacks IA optionnels (modèles configurables via `GEMINI_MODEL` / `OPENROUTER_MODEL`).
 - `SUPABASE_SERVICE_ROLE_KEY`, `SYNC_USER_EMAIL` — uniquement en local (`.env.local`) pour les scripts de sync PC (T5), **jamais** dans Vercel.

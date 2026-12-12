@@ -15,7 +15,11 @@ PWA **mobile-first** (Next.js 16, Tailwind CSS v4, Supabase Auth/PostgreSQL) pou
   - Blocs **Mermaid** chargés dynamiquement côté client (`IntersectionObserver` + `import("mermaid")`, `securityLevel: "strict"`) avec modale plein écran zoomable/scrollable et synchronisation du thème.
   - **Schémas HTML riches (`public/schemas/*.html`)** affichés via `::schema[mon-schema.html] Titre` en carte légère *click-to-load* (« Afficher ici » ou « Plein écran ») dans un `<iframe>` sandboxé (`sandbox="allow-scripts"`, jamais `allow-same-origin`).
   - Éditeur mobile `<textarea>` avec barre de raccourcis tactiles et onglet **Aperçu** rendu côté serveur via `POST /api/apercu` (édition `PATCH` sans jamais toucher `source_hash`).
-- **API protégée (`/api/matieres`, `/api/fiches`, `/api/apercu`)** :
+- **Assistant IA contextuel (`IaSheet` & `POST /api/ia`)** :
+  - Accessible depuis le bouton **IA** de chaque fiche : tiroir *bottom-sheet* sur mobile (`85dvh`) et panneau latéral sur ordinateur (`440px`), avec 4 actions rapides (*Expliquer plus simplement*, *Schéma Mermaid*, *5 questions de révision*, *Approfondir un point*) et un champ de question libre (session éphémère en mémoire limitée à 5 tours).
+  - Contexte chargé exclusivement côté serveur par `ficheId` via Supabase RLS (contenu tronqué à 25 000 car. + titres des autres fiches de la même matière), client `fetch` OpenAI-compatible sans SDK avec fallback automatique **Groq** → **Gemini** → **OpenRouter** (`429`/`5xx`/réseau).
+  - Chaque réponse est pré-rendue et sanitisée côté serveur (`lib/markdown.ts`, incluant KaTeX, encadrés, `<details>` et blocs Mermaid) avant clic explicite sur **« Ajouter à la fiche »** (`PATCH /api/fiches/[id]` sans modifier `source_hash` + `router.refresh()`).
+- **API protégée (`/api/matieres`, `/api/fiches`, `/api/apercu`, `/api/ia`)** :
   - Toutes les routes vérifient `requireUser()` (session Supabase + liste blanche `EMAILS_AUTORISES`), valident les UUID et sanitifient les entrées (`PATCH /api/fiches/[id]` n'accepte jamais `source_hash`, `user_id`, `id` ni `fts`).
 - **Base de données & PWA** :
   - Tables strictement préfixées `rev_matieres` et `rev_fiches` sur le projet Supabase partagé (`eu-west-3`), avec recherche plein texte français (`fts`), index GIN, trigger `mis_a_jour_le` et Row Level Security (RLS).
@@ -31,6 +35,7 @@ PWA **mobile-first** (Next.js 16, Tailwind CSS v4, Supabase Auth/PostgreSQL) pou
 | `/api/fiches` | `GET`, `POST` | Lister/rechercher (`?q=&matiereId=&tag=&favori=1`, sans `contenu_md`) et créer une fiche |
 | `/api/fiches/[id]` | `GET`, `PATCH`, `DELETE` | Lire le détail, modifier (sans toucher `source_hash`) ou supprimer une fiche |
 | `/api/apercu` | `POST` | Rendre un aperçu Markdown/KaTeX sécurisé côté serveur (payload ≤ 100 000 car.) |
+| `/api/ia` | `POST` | Assistant IA contextuel (contexte chargé côté serveur par `ficheId`, fallback Groq/Gemini/OpenRouter, aperçu sanitisé) |
 
 ## Mise en place locale
 

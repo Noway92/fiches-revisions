@@ -5,16 +5,18 @@ import {
   List,
   Loader2,
   Pencil,
+  Sparkles,
   Star,
   Trash2,
   X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import type { MarkdownSegment, TocHeading } from "@/lib/markdown";
 import type { FicheDetail, Matiere } from "@/lib/types";
 import FicheEditor from "./FicheEditor";
+import IaSheet from "./IaSheet";
 import MarkdownSegmentsView from "./MarkdownSegmentsView";
 import MatiereIcon from "./MatiereIcon";
 import { TocMobileSheet, TocSidebar } from "./TocSheet";
@@ -25,8 +27,6 @@ interface FicheReaderProps {
   matieres: Matiere[];
   segments: MarkdownSegment[];
   headings: TocHeading[];
-  // Point d'accroche prêt pour l'assistant IA (T4).
-  iaSlot?: ReactNode;
 }
 
 function formaterDateComplete(iso: string): string {
@@ -45,7 +45,6 @@ export default function FicheReader({
   matieres,
   segments,
   headings,
-  iaSlot,
 }: FicheReaderProps) {
   const router = useRouter();
   const [modeEdition, setModeEdition] = useState(false);
@@ -54,6 +53,7 @@ export default function FicheReader({
     valeur: boolean;
   } | null>(null);
   const [tocOuvert, setTocOuvert] = useState(false);
+  const [iaOuvert, setIaOuvert] = useState(false);
   const [confirmationSuppression, setConfirmationSuppression] = useState(false);
   const [suppressionEnCours, setSuppressionEnCours] = useState(false);
   const [erreur, setErreur] = useState<string | null>(null);
@@ -161,7 +161,15 @@ export default function FicheReader({
               </button>
             ) : null}
 
-            {iaSlot}
+            <button
+              type="button"
+              onClick={() => setIaOuvert(true)}
+              aria-label="Ouvrir l'assistant IA"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-accent/35 bg-accent-soft px-3 text-sm font-medium text-accent transition-colors hover:bg-accent/20 active:scale-95"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              <span>IA</span>
+            </button>
 
             <button
               type="button"
@@ -294,6 +302,13 @@ export default function FicheReader({
         headings={headings}
         ouvert={tocOuvert}
         onFermer={() => setTocOuvert(false)}
+      />
+
+      <IaSheet
+        key={fiche.id}
+        fiche={fiche}
+        ouvert={iaOuvert}
+        onFermer={() => setIaOuvert(false)}
       />
 
       {confirmationSuppression ? (
