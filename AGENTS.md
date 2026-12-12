@@ -13,44 +13,61 @@ Documentation utilisateur & installation : `README.md`.
 - `npm run lint` — ESLint (`eslint-config-next`).
 - `npm run test` — tests unitaires Vitest (`vitest run`).
 
-## Structure actuelle (T2 — Bibliothèque mobile-first)
+## Structure actuelle (T3 — Lecteur de fiche & Éditeur mobile)
 
 ```
 proxy.ts                       protège toutes les routes (pages, /schemas/*, /api/*) sauf /connexion, /auth/* et assets PWA
 next.config.ts                 rendu dynamique standard (sans cacheComponents) + en-têtes CSP/nosniff/no-store sur /schemas/:path*
 vercel.json                    région Paris ("cdg1")
+vitest.config.ts               config Vitest (alias @ + mock server-only pour tests/markdown-security.test.ts)
 lib/auth.ts                    liste blanche EMAILS_AUTORISES + helper requireUser() (401/403) pour routes /api/*
 lib/supabase.ts                client Supabase serveur (@supabase/ssr + cookies, clé anon + RLS)
 lib/supabase-navigateur.ts     client Supabase navigateur (utilisé sur /connexion)
 lib/icone.tsx                  dessin vectoriel de l'icône PWA (ImageResponse, zone sûre maskable ~72 %)
 lib/types.ts                   types Matiere, FicheListItem (sans contenu_md/fts), FicheDetail, icônes et palette de couleurs
 lib/slug.ts                    générateur de slugs ASCII français (accents, ligatures, fallback sûr)
+lib/schema-slug.ts             validation stricte isomorphe des noms de schémas HTML (/^[a-z0-9][a-z0-9_-]*\.html$/i)
+lib/markdown.ts                pipeline Markdown serveur uniquement (import "server-only") : GFM, callouts, ancres TOC, rehype-sanitize strict, KaTeX (trust: false), extraction Mermaid et ::schema[...]
 lib/validation.ts              validateurs/sanitiseurs stricts (UUID, matières, fiches, tags, liste blanche PATCH sans source_hash)
 lib/db/erreurs.ts              erreurs typées DB (ErreurConflit, ErreurIntrouvable, lecture code Postgres)
 lib/db/matieres.ts             CRUD RLS sur rev_matieres (gestion collisions 23505 et restrict 23503 -> 409)
 lib/db/fiches.ts               CRUD + recherche FTS français sur rev_fiches (FICHE_LIST_COLUMNS sans contenu_md/fts, PATCH sans source_hash)
 app/layout.tsx                 fonts Google (Plus Jakarta Sans, JetBrains Mono), script pré-peinture thème, Nav sticky, meta PWA iOS
-app/globals.css                Tailwind v4 + tokens CSS sémantiques sombre (défaut) / clair « papier » + callouts + utilitaires mobile
+app/globals.css                Tailwind v4 + tokens CSS sémantiques sombre (défaut) / clair « papier » + callouts + typographie .fiche-prose
 app/page.tsx                   bibliothèque serveur (charge matières + métadonnées fiches, repli propre si base non migrée)
 app/loading.tsx                squelette mobile-first de la bibliothèque
+app/fiches/layout.tsx          charge katex/dist/katex.min.css uniquement sur les routes /fiches/*
+app/fiches/[id]/page.tsx       lecteur RSC (valide UUID, charge fiche/matières, rend Markdown/KaTeX côté serveur)
+app/fiches/[id]/loading.tsx    squelette léger de lecture de fiche
+app/fiches/nouvelle/page.tsx   création de fiche (charge matières côté serveur + FicheEditor mode="create")
 app/components/Nav.tsx         en-tête sticky givré avec safe-area, raccourci +, ThemeToggle et déconnexion (masqué sur /connexion)
 app/components/ThemeToggle.tsx bascule instantanée sombre / clair sans flash (localStorage + dataset.theme + colorScheme)
 app/components/MatiereIcon.tsx registre d'icônes Lucide pour les matières
 app/components/FicheCard.tsx   carte de fiche épurée (matière, titre, résumé 2 lignes, tags, date courte, étoile favori optimiste)
 app/components/MatiereSheet.tsx bottom-sheet mobile / modale desktop de gestion des matières (créer, éditer, réordonner, supprimer)
 app/components/BibliothequeClient.tsx recherche instantanée + FTS serveur anti-rebond, ruban matières, filtre favoris/tags, grille responsive
+app/components/MarkdownSegmentsView.tsx rendu des segments MarkdownSegment[] (HTML sanitisé, MermaidBlock, SchemaCard)
+app/components/MermaidBlock.tsx chargement paresseux de mermaid (IntersectionObserver + import() + securityLevel: "strict") + modale plein écran zoomable
+app/components/SchemaCard.tsx  carte légère click-to-load pour public/schemas/*.html (iframe sandbox="allow-scripts" uniquement au clic)
+app/components/TocSheet.tsx    sommaire sticky sur PC (TocSidebar) et tiroir bottom-sheet sur mobile (TocMobileSheet)
+app/components/FicheEditor.tsx éditeur mobile Markdown (<textarea> + barre de raccourcis + onglet Aperçu via POST /api/apercu, PATCH sans source_hash)
+app/components/FicheReader.tsx lecteur mobile-first (favori optimiste, sommaire, édition inline, suppression confirmée, point d'accroche iaSlot pour T4)
 app/api/matieres/route.ts      GET, POST matières (requireUser)
 app/api/matieres/[id]/route.ts PATCH, DELETE matière (UUID vérifié, 409 sur 23503)
 app/api/fiches/route.ts        GET (?q=&matiereId=&tag=&favori=1, sans contenu_md/fts), POST fiche (requireUser)
 app/api/fiches/[id]/route.ts   GET, PATCH (sans jamais modifier source_hash), DELETE fiche (requireUser)
+app/api/apercu/route.ts        POST aperçu Markdown serveur (requireUser, payload borné à 100 000 car.)
 app/connexion/                 page de connexion Google OAuth mobile-first
 app/auth/callback/route.ts     échange de code OAuth + vérification liste blanche (déconnecte si refusé)
 app/auth/deconnexion/route.ts  déconnexion POST + redirection 303 vers /connexion
 app/manifest.ts, icon.tsx, apple-icon.tsx, icones/[taille]/route.tsx   PWA & icônes dynamiques
 app/service-worker.tsx, public/sw.js   service worker (cache uniquement GET same-origin /_next/static/ et /icones/)
+public/schemas/.gitkeep        dossier des schémas HTML riches générés sur PC (servis sous /schemas/* avec CSP sandbox)
 supabase/schema.sql            migration SQL strictement additive (tables rev_matieres et rev_fiches, FTS, GIN, trigger, RLS)
+tests/mocks/server-only.ts     mock Vitest pour server-only
 tests/auth.test.ts             tests unitaires Vitest pour emailAutorise et requireUser
 tests/validation.test.ts       tests unitaires Vitest pour slugifier, validation matières/fiches, tags, allowlist PATCH et projection liste
+tests/markdown-security.test.ts tests unitaires Vitest pour GFM, callouts, KaTeX, Mermaid, ::schema et neutralisation XSS/traversal
 ```
 
 ## Conventions
@@ -58,7 +75,9 @@ tests/validation.test.ts       tests unitaires Vitest pour slugifier, validation
 - Interface, routes et noms de code en **français** ; commentaires brefs uniquement pour le « pourquoi ».
 - **Pas de `cacheComponents: true`** : application 100 % authentifiée et éditable en rendu dynamique standard Next.js 16.
 - **Sécurité auth** : `proxy.ts` protège toutes les routes (y compris `/schemas/*` et `/api/*`), avec échec fermé (401/307) si les variables Supabase manquent. Toute route `/api/*` appelle `requireUser()` en défense-en-profondeur.
-- **Poids minimal sur mobile** : les requêtes de liste et recherche sur `rev_fiches` utilisent exclusivement `FICHE_LIST_COLUMNS` (jamais `contenu_md` ni `fts`).
+- **Pipeline Markdown serveur unique** : `lib/markdown.ts` commence par `import "server-only"` (0 Ko de unified/remark/rehype/KaTeX dans les bundles clients). L'ordre strict est `remark-parse` → `remark-gfm` → `remark-math` → callouts → `remark-rehype` → `rehype-raw` → ancres TOC → `rehype-sanitize` → `rehype-katex` (`trust: false`) → `rehype-stringify`.
+- **Schémas isolés & lazy** : `mermaid` est chargé via `import("mermaid")` dans `MermaidBlock` (chunk async séparé, `securityLevel: "strict"`). `SchemaCard` valide le slug via `lib/schema-slug.ts` et ne monte `<iframe sandbox="allow-scripts">` qu'au clic.
+- **Poids minimal sur mobile** : les requêtes de liste et recherche sur `rev_fiches` utilisent exclusivement `FICHE_LIST_COLUMNS` (jamais `contenu_md` ni `fts`). Le CSS KaTeX est importé uniquement dans `app/fiches/layout.tsx`.
 - **Intégrité synchro 3-voies** : `PATCH /api/fiches/[id]` filtre strictement les champs autorisés et ne modifie jamais `source_hash`, `user_id`, `id` ou `fts`.
 - **Base Supabase partagée** : tables strictement préfixées `rev_*`, aucune clé `service_role` dans Vercel ni dans le code web. Le script `supabase/schema.sql` est appliqué manuellement par l'utilisateur dans Supabase SQL Editor après substitution de `<email-autorise>`.
 - **Documentation** : mettre à jour `AGENTS.md` et `README.md` avant chaque commit.

@@ -9,7 +9,13 @@ PWA **mobile-first** (Next.js 16, Tailwind CSS v4, Supabase Auth/PostgreSQL) pou
   - Ruban horizontal de matières avec compteurs, filtre **Favoris**, filtre par **tags** et bascule favori en 1 geste avec mise à jour optimiste.
   - Tiroir *bottom-sheet* mobile (modale sur ordinateur) pour créer, renommer, colorer, choisir une icône, réordonner et supprimer les matières (protection `409` si la matière contient encore des fiches).
   - En-tête compact givré avec respect des *safe areas* iOS, raccourci création et bascule instantanée **Sombre / Clair « papier »** sans flash au chargement.
-- **API protégée (`/api/matieres`, `/api/fiches`)** :
+- **Lecteur de fiche (`/fiches/[id]`) & Éditeur mobile (`/fiches/nouvelle`)** :
+  - Rendu Markdown GFM, encadrés pédagogiques (`> [!definition]`, `> [!formule]`, `> [!attention]`, `> [!exemple]`), blocs dépliables `<details>` (*Se tester*), sommaire automatique (`TocSheet` en *bottom-sheet* mobile / colonne latérale PC) et formules **KaTeX** exécutés **exclusivement côté serveur** (`lib/markdown.ts`, 0 Ko de parseur/math côté client).
+  - Pipeline anti-XSS strict : sanitisation (`rehype-sanitize`) appliquée avant `rehype-katex` (`trust: false`), suppression des scripts/styles/iframes/gestionnaires `on*`/liens `javascript:` et attributs `data-*`.
+  - Blocs **Mermaid** chargés dynamiquement côté client (`IntersectionObserver` + `import("mermaid")`, `securityLevel: "strict"`) avec modale plein écran zoomable/scrollable et synchronisation du thème.
+  - **Schémas HTML riches (`public/schemas/*.html`)** affichés via `::schema[mon-schema.html] Titre` en carte légère *click-to-load* (« Afficher ici » ou « Plein écran ») dans un `<iframe>` sandboxé (`sandbox="allow-scripts"`, jamais `allow-same-origin`).
+  - Éditeur mobile `<textarea>` avec barre de raccourcis tactiles et onglet **Aperçu** rendu côté serveur via `POST /api/apercu` (édition `PATCH` sans jamais toucher `source_hash`).
+- **API protégée (`/api/matieres`, `/api/fiches`, `/api/apercu`)** :
   - Toutes les routes vérifient `requireUser()` (session Supabase + liste blanche `EMAILS_AUTORISES`), valident les UUID et sanitifient les entrées (`PATCH /api/fiches/[id]` n'accepte jamais `source_hash`, `user_id`, `id` ni `fts`).
 - **Base de données & PWA** :
   - Tables strictement préfixées `rev_matieres` et `rev_fiches` sur le projet Supabase partagé (`eu-west-3`), avec recherche plein texte français (`fts`), index GIN, trigger `mis_a_jour_le` et Row Level Security (RLS).
@@ -24,6 +30,7 @@ PWA **mobile-first** (Next.js 16, Tailwind CSS v4, Supabase Auth/PostgreSQL) pou
 | `/api/matieres/[id]` | `PATCH`, `DELETE` | Modifier, réordonner ou supprimer une matière (`409` si non vide) |
 | `/api/fiches` | `GET`, `POST` | Lister/rechercher (`?q=&matiereId=&tag=&favori=1`, sans `contenu_md`) et créer une fiche |
 | `/api/fiches/[id]` | `GET`, `PATCH`, `DELETE` | Lire le détail, modifier (sans toucher `source_hash`) ou supprimer une fiche |
+| `/api/apercu` | `POST` | Rendre un aperçu Markdown/KaTeX sécurisé côté serveur (payload ≤ 100 000 car.) |
 
 ## Mise en place locale
 
