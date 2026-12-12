@@ -109,6 +109,6 @@ Déclarées dans `.env.example` (ne jamais committer `.env*`, sauf `.env.example
 - `NEXT_PUBLIC_SUPABASE_URL` — URL du projet Supabase (`eu-west-3`).
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY` — clé publique `anon` / Publishable.
 - `EMAILS_AUTORISES` — adresses Google autorisées, séparées par des virgules (vide = tout refusé).
-- `GROQ_API_KEY` — clé API Groq pour l'assistant IA (modèle configurable via `GROQ_MODEL`, défaut `llama-3.3-70b-versatile`).
+- `GROQ_API_KEY` — clé API Groq pour l'assistant IA (modèle configurable via `GROQ_MODEL`, défaut `openai/gpt-oss-120b`).
 - `GEMINI_API_KEY`, `OPENROUTER_API_KEY` — fallbacks IA optionnels (modèles configurables via `GEMINI_MODEL` / `OPENROUTER_MODEL`).
 - `SUPABASE_SERVICE_ROLE_KEY`, `SYNC_USER_EMAIL` — uniquement en local (`.env.local`) pour les scripts de sync PC (`scripts/sync-fiches.ts`, `scripts/sync-pull.ts`), **jamais** dans Vercel.

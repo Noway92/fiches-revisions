@@ -178,7 +178,7 @@ function listerFournisseursConfigures(): ConfigFournisseur[] {
       id: "groq",
       endpoint: "https://api.groq.com/openai/v1/chat/completions",
       apiKey: groqKey,
-      model: process.env.GROQ_MODEL?.trim() || "llama-3.3-70b-versatile",
+      model: process.env.GROQ_MODEL?.trim() || "openai/gpt-oss-120b",
     });
   }
 
@@ -280,8 +280,28 @@ export async function appelerIa(requete: RequeteIa): Promise<ResultatIa> {
         continue;
       }
 
+      if (res.status === 404) {
+        if (resteFallback) {
+          dernierStatut = 404;
+          continue;
+        }
+        throw new ErreurIa(
+          `Modèle IA introuvable (${fournisseur.model}). Vérifiez la variable de modèle configurée.`,
+          "FOURNISSEUR_INDISPONIBLE",
+          502,
+        );
+      }
+
+      if (res.status === 401 || res.status === 403) {
+        throw new ErreurIa(
+          "Clé API refusée par le fournisseur IA. Vérifiez la clé configurée.",
+          "FOURNISSEUR_INDISPONIBLE",
+          502,
+        );
+      }
+
       throw new ErreurIa(
-        "Le fournisseur IA a refusé la requête. Vérifiez la clé API configurée.",
+        `Le fournisseur IA a refusé la requête (HTTP ${res.status}).`,
         "FOURNISSEUR_INDISPONIBLE",
         502,
       );

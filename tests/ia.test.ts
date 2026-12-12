@@ -162,7 +162,7 @@ describe("lib/ia — appelerIa & chaîne de fallback Groq -> Gemini -> OpenRoute
       max_tokens: number;
       messages: Array<{ role: string; content: string }>;
     };
-    expect(body.model).toBe("llama-3.3-70b-versatile");
+    expect(body.model).toBe("openai/gpt-oss-120b");
     expect(body.max_tokens).toBe(1500);
     // Le contexte système contient la fiche tronquée (<= 25 000 car.) et les titres de la matière.
     const messageContexte = body.messages[1].content;
@@ -252,6 +252,41 @@ describe("lib/ia — appelerIa & chaîne de fallback Groq -> Gemini -> OpenRoute
 
     expect(erreurCapturee).toBeInstanceOf(ErreurIa);
     expect((erreurCapturee as ErreurIa).status).toBe(429);
+  });
+
+  it("distingue 404 (modèle introuvable) de 401 (clé invalide) et bascule sur fallback en cas de 404", async () => {
+    process.env.GROQ_API_KEY = "gsk_test_key";
+
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("model not found", { status: 404 }))
+      .mockResolvedValueOnce(new Response("unauthorized", { status: 401 })) as unknown as typeof fetch;
+
+    await expect(
+      appelerIa({
+        contexte: { titre: "Test", contenuMd: "Texte" },
+        action: "simplifier",
+      }),
+    ).rejects.toThrow("Modèle IA introuvable (openai/gpt-oss-120b)");
+
+    await expect(
+      appelerIa({
+        contexte: { titre: "Test", contenuMd: "Texte" },
+        action: "simplifier",
+      }),
+    ).rejects.toThrow("Clé API refusée");
+
+    process.env.GEMINI_API_KEY = "gem_test_key";
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("model not found", { status: 404 }))
+      .mockResolvedValueOnce(reponseChatJson("Secours Gemini OK")) as unknown as typeof fetch;
+
+    const res = await appelerIa({
+      contexte: { titre: "Test", contenuMd: "Texte" },
+      action: "simplifier",
+    });
+    expect(res).toEqual({ markdown: "Secours Gemini OK", fournisseur: "gemini" });
   });
 
   it("borne les timeouts dans un budget global partagé de 25 s et coupe si le délai restant <= 1 s", async () => {
