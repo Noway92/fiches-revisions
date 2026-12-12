@@ -8,11 +8,15 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "sync:fiches": "tsx scripts/sync-fiches.ts",
+    "sync:pull": "tsx scripts/sync-pull.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
+    "dotenv": "^18.0.10",
+    "gray-matter": "^4.0.3",
     "katex": "^0.19.1",
     "lucide-react": "^0.511.0",
     "mermaid": "^12.4.1",
@@ -39,6 +43,7 @@
     "eslint-config-next": "16.4.6",
     "postcss": "^8.5.0",
     "tailwindcss": "^4.1.0",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.0"
   }
