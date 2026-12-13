@@ -114,6 +114,18 @@ tests/offline-cache.test.ts    tests unitaires Vitest pour lib/hors-ligne (versi
 - **Base Supabase partagée** : tables strictement préfixées `rev_*`, aucune clé `service_role` dans Vercel ni dans le code web. Le script `supabase/schema.sql` est appliqué manuellement par l'utilisateur dans Supabase SQL Editor après substitution de `<email-autorise>`.
 - **Documentation** : mettre à jour `AGENTS.md` et `README.md` avant chaque commit.
 
+## Authentification Google (GCP ↔ Supabase) & utilisateurs autorisés
+
+- **Liaison GCP ↔ Supabase Auth** :
+  - Flux : `fiches.leyhuelic.fr → Supabase Auth → Google OAuth (GCP) → Supabase Auth → <origin>/auth/callback` (initié sur `/connexion` via `signInWithOAuth`). Le Client ID et le Client Secret Google sont stockés uniquement dans **Supabase → Authentication → Providers → Google** (jamais dans le code, `.env.local` ou Vercel).
+  - **GCP** (*APIs & Services → Credentials → OAuth 2.0 Client ID → Authorized redirect URIs*) : déclarer `https://<project-ref>.supabase.co/auth/v1/callback`.
+  - **Supabase** (*Authentication → URL Configuration → Redirect URLs*) : autoriser `https://fiches.leyhuelic.fr/**`, `http://localhost:3000/**` et les previews Vercel (`https://*-<votre-equipe>.vercel.app/**`), avec *Site URL* = `https://fiches.leyhuelic.fr`.
+- **Ajouter ou retirer un utilisateur autorisé (2 verrous)** :
+  1. **Verrou 1 — Google Cloud Console (GCP)** : *Google Auth Platform / OAuth consent screen → Audience → Test users* (requis tant que le projet GCP est en mode *Testing*, sinon passer en *In production*). **Partagé** à l'échelle du projet GCP avec `manga-reader` et `vocab-app`.
+  2. **Verrou 2 — Application (Vercel + Supabase RLS)** :
+     - **Vercel / `.env.local`** : mettre à jour `EMAILS_AUTORISES` (emails séparés par des virgules, insensible à la casse, vide = tout refusé) puis **redéployer** sur Vercel. Vérifié dans `proxy.ts`, `app/auth/callback/route.ts` (`signOut()` si refusé) et `requireUser()` (`lib/auth.ts`) sur toutes les routes `/api/*`.
+     - **Supabase RLS (`supabase/schema.sql`)** : mettre à jour `array[...]` (emails en minuscules) dans `rev_matieres_owner_policy` (`rev_matieres`) et `rev_fiches_owner_policy` (`rev_fiches`) — qui imposent `auth.uid() = user_id` et `lower(coalesce(auth.jwt() ->> 'email', '')) = any(array[...])` — puis ré-exécuter dans **Supabase → SQL Editor**. Chaque compte reste isolé sur ses propres données (`auth.uid() = user_id`).
+
 ## Variables d'environnement
 
 Déclarées dans `.env.example` (ne jamais committer `.env*`, sauf `.env.example`) :
