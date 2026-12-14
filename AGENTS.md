@@ -30,7 +30,10 @@ lib/slug.ts                    générateur de slugs ASCII français (accents, l
 lib/schema-slug.ts             validation stricte isomorphe des noms de schémas HTML (/^[a-z0-9][a-z0-9_-]*\.html$/i)
 lib/theme-client.ts            lecture et abonnement réactif au thème document (`data-theme`) partagés par MermaidBlock et SchemaCard
 lib/markdown.ts                pipeline Markdown serveur uniquement (import "server-only") : GFM, callouts, ancres TOC, rehype-sanitize strict, KaTeX (trust: false), extraction Mermaid et ::schema[...]
-lib/ia.ts                      client IA serveur uniquement (import "server-only") sans SDK : fetch OpenAI-compatible Groq → Gemini → OpenRouter (fallback 429/5xx/réseau, budget global partagé 25 s plafonné à 12 s par fournisseur intermédiaire, max_tokens 1500, troncature contexte 25 000 car.)
+lib/ia.ts                      client IA serveur uniquement (import "server-only") sans SDK : fetch OpenAI-compatible Groq → Gemini → OpenRouter (fallback 429/5xx/réseau, budget global partagé 25 s plafonné à 12 s par fournisseur intermédiaire, max_tokens 1500, troncature contexte 25 000 car.) ; `appelerFournisseurs` est partagé avec l'assistant global
+lib/ia-global.ts               assistant IA global serveur uniquement : index compact de la bibliothèque (codes M1/F12, jamais d'UUID), placement d'une information (JSON + `===MARKDOWN===`, codes validés, repli « nouvelle fiche »), sélection de fiches puis réponse sourcée
+app/api/ia/global/route.ts     POST assistant global (requireUser, maxDuration=60) : modes `chercher` (≤ 2 000 car.) et `ajouter` (10–12 000 car.), index chargé côté serveur via RLS
+app/components/AssistantGlobalSheet.tsx tiroir de l'assistant global (onglets Chercher/Ajouter, choix de destination : fiche recommandée, alternatives, autre fiche ou nouvelle fiche, aperçu puis GET+PATCH ou POST)
 lib/validation.ts              validateurs/sanitiseurs stricts (UUID, matières, fiches, tags, liste blanche PATCH sans source_hash)
 lib/sync-core.ts               cœur pur de synchronisation 3-voies : hash canonique sha256 ({ titre, resume, tags, contenu_md }, LF, sans favori), parsing/formatage YAML (gray-matter), décisions push/pull et parsing CLI
 lib/hors-ligne.ts              types SnapshotHorsLigne, empreinte de version légère, extraction texte de recherche et filtrage hors-ligne sans accent
@@ -55,7 +58,8 @@ app/components/ThemeToggle.tsx bascule instantanée sombre / clair sans flash (l
 app/components/MatiereIcon.tsx registre d'icônes Lucide pour les matières
 app/components/FicheCard.tsx   carte de fiche épurée (matière, titre, résumé 2 lignes, tags, date courte, étoile favori optimiste)
 app/components/MatiereSheet.tsx bottom-sheet mobile / modale desktop de gestion des matières (créer, éditer, réordonner, supprimer)
-app/components/BibliothequeClient.tsx recherche instantanée + FTS serveur anti-rebond, ruban matières, filtre favoris/tags, grille responsive
+app/components/BibliothequeClient.tsx recherche instantanée + FTS serveur anti-rebond, bouton ✨ vers l'assistant global, ruban matières, filtre favoris/tags, grille responsive
+tests/ia-global.test.ts        tests unitaires Vitest pour lib/ia-global (index, placement, sélection, codes inventés) et POST /api/ia/global (auth, validation, modes ajouter/chercher, XSS)
 app/components/MarkdownSegmentsView.tsx rendu des segments MarkdownSegment[] (HTML sanitisé, MermaidBlock, SchemaCard)
 app/components/MermaidBlock.tsx chargement paresseux de mermaid (IntersectionObserver + import() + securityLevel: "strict") + modale plein écran zoomable
 app/components/SchemaCard.tsx  carte légère click-to-load pour public/schemas/*.html (iframe sandbox="allow-scripts" uniquement au clic)
@@ -113,6 +117,18 @@ tests/offline-cache.test.ts    tests unitaires Vitest pour lib/hors-ligne (versi
 - **Photos brutes locales** : `/scans/` est ignoré par `.gitignore` et ne doit jamais être versionné ni poussé sur GitHub.
 - **Base Supabase partagée** : tables strictement préfixées `rev_*`, aucune clé `service_role` dans Vercel ni dans le code web. Le script `supabase/schema.sql` est appliqué manuellement par l'utilisateur dans Supabase SQL Editor après substitution de `<email-autorise>`.
 - **Documentation** : mettre à jour `AGENTS.md` et `README.md` avant chaque commit.
+
+## Authentification Google (GCP ↔ Supabase) & utilisateurs autorisés
+
+- **Liaison GCP ↔ Supabase Auth** :
+  - Flux : `fiches.leyhuelic.fr → Supabase Auth → Google OAuth (GCP) → Supabase Auth → <origin>/auth/callback` (initié sur `/connexion` via `signInWithOAuth`). Le Client ID et le Client Secret Google sont stockés uniquement dans **Supabase → Authentication → Providers → Google** (jamais dans le code, `.env.local` ou Vercel).
+  - **GCP** (*APIs & Services → Credentials → OAuth 2.0 Client ID → Authorized redirect URIs*) : déclarer `https://<project-ref>.supabase.co/auth/v1/callback`.
+  - **Supabase** (*Authentication → URL Configuration → Redirect URLs*) : autoriser `https://fiches.leyhuelic.fr/**`, `http://localhost:3000/**` et les previews Vercel (`https://*-<votre-equipe>.vercel.app/**`), avec *Site URL* = `https://fiches.leyhuelic.fr`.
+- **Ajouter ou retirer un utilisateur autorisé (2 verrous)** :
+  1. **Verrou 1 — Google Cloud Console (GCP)** : *Google Auth Platform / OAuth consent screen → Audience → Test users* (requis tant que le projet GCP est en mode *Testing*, sinon passer en *In production*). **Partagé** à l'échelle du projet GCP avec `manga-reader` et `vocab-app`.
+  2. **Verrou 2 — Application (Vercel + Supabase RLS)** :
+     - **Vercel / `.env.local`** : mettre à jour `EMAILS_AUTORISES` (emails séparés par des virgules, insensible à la casse, vide = tout refusé) puis **redéployer** sur Vercel. Vérifié dans `proxy.ts`, `app/auth/callback/route.ts` (`signOut()` si refusé) et `requireUser()` (`lib/auth.ts`) sur toutes les routes `/api/*`.
+     - **Supabase RLS (`supabase/schema.sql`)** : mettre à jour `array[...]` (emails en minuscules) dans `rev_matieres_owner_policy` (`rev_matieres`) et `rev_fiches_owner_policy` (`rev_fiches`) — qui imposent `auth.uid() = user_id` et `lower(coalesce(auth.jwt() ->> 'email', '')) = any(array[...])` — puis ré-exécuter dans **Supabase → SQL Editor**. Chaque compte reste isolé sur ses propres données (`auth.uid() = user_id`).
 
 ## Variables d'environnement
 

@@ -34,6 +34,8 @@ export interface RequeteIa {
 export interface ResultatIa {
   markdown: string;
   fournisseur: FournisseurIa;
+  /** Vrai quand le fournisseur a coupé la réponse (limite de tokens atteinte). */
+  tronque?: boolean;
 }
 
 export type CodeErreurIa =
@@ -69,33 +71,38 @@ interface ConfigFournisseur {
   model: string;
 }
 
-interface MessageOpenAi {
+export interface MessageOpenAi {
   role: "system" | "user" | "assistant";
   content: string;
 }
 
 interface ReponseChatCompletions {
   choices?: Array<{
+    finish_reason?: string | null;
     message?: {
       content?: string | null;
     };
   }>;
 }
 
-const PROMPT_SYSTEME_IA = `Tu es un tuteur pédagogique concis et rigoureux qui aide un étudiant à comprendre et enrichir sa fiche de révision en français.
-
-Règles de formatage (ta réponse doit être du Markdown propre, directement insérable dans la fiche, sans formule de politesse ni préambule inutile) :
-- Structure clairement avec des titres \`##\` / \`###\`, des listes courtes et des tableaux GFM si pertinent.
+// Règles de formatage partagées avec l'assistant global (lib/ia-global.ts).
+export const REGLES_FORMAT_IA = `- Structure clairement avec des titres \`##\` / \`###\`, des listes courtes et des tableaux GFM si pertinent.
 - Utilise LaTeX pour les mathématiques : \`$...$\` en ligne et \`$$...$$\` en bloc.
 - Utilise les encadrés pédagogiques adaptés quand c'est utile :
   - \`> [!definition] Titre\`
   - \`> [!formule] Titre\`
   - \`> [!attention] Titre\`
   - \`> [!exemple] Titre\`
+  - Chaque ligne d'un encadré commence par \`>\`.
 - Pour des questions d'entraînement / auto-évaluation, utilise des blocs dépliables HTML :
   \`<details>\n<summary>Question</summary>\n\nRéponse concise et exacte.\n</details>\`
 - Lorsqu'un schéma est demandé, produis un bloc \`\`\`mermaid\`\`\` valide (syntaxe simple, mets des guillemets autour des libellés contenant des parenthèses, deux-points ou caractères spéciaux, pas de balises HTML dans les nœuds).
-- N'inclus jamais de balises \`<script>\`, \`<style>\`, \`<iframe>\` ni de directives \`::schema[...]\`.
+- N'inclus jamais de balises \`<script>\`, \`<style>\`, \`<iframe>\` ni de directives \`::schema[...]\`.`;
+
+const PROMPT_SYSTEME_IA = `Tu es un tuteur pédagogique concis et rigoureux qui aide un étudiant à comprendre et enrichir sa fiche de révision en français.
+
+Règles de formatage (ta réponse doit être du Markdown propre, directement insérable dans la fiche, sans formule de politesse ni préambule inutile) :
+${REGLES_FORMAT_IA}
 - Appuie-toi en priorité sur le contenu de la fiche fournie et reste fidèle à son niveau.`;
 
 export function tronquerContexte(
@@ -208,15 +215,6 @@ function listerFournisseursConfigures(): ConfigFournisseur[] {
 }
 
 export async function appelerIa(requete: RequeteIa): Promise<ResultatIa> {
-  const fournisseurs = listerFournisseursConfigures();
-  if (fournisseurs.length === 0) {
-    throw new ErreurIa(
-      "L'assistant IA n'est pas encore configuré. Ajoutez GROQ_API_KEY dans les variables d'environnement.",
-      "NON_CONFIGURE",
-      503,
-    );
-  }
-
   const messages: MessageOpenAi[] = [
     { role: "system", content: PROMPT_SYSTEME_IA },
     { role: "system", content: construireContexteSysteme(requete.contexte) },
@@ -232,6 +230,23 @@ export async function appelerIa(requete: RequeteIa): Promise<ResultatIa> {
     role: "user",
     content: construirePromptAction(requete.action, requete.question),
   });
+
+  return appelerFournisseurs(messages);
+}
+
+// Chaîne de fallback Groq → Gemini → OpenRouter, partagée par l'assistant de fiche et l'assistant global.
+export async function appelerFournisseurs(
+  messages: MessageOpenAi[],
+  maxTokens: number = MAX_TOKENS_IA,
+): Promise<ResultatIa> {
+  const fournisseurs = listerFournisseursConfigures();
+  if (fournisseurs.length === 0) {
+    throw new ErreurIa(
+      "L'assistant IA n'est pas encore configuré. Ajoutez GROQ_API_KEY dans les variables d'environnement.",
+      "NON_CONFIGURE",
+      503,
+    );
+  }
 
   let dernierStatut = 503;
   // Budget partagé de 25 s sur toute la chaîne de fallback pour rester sous maxDuration = 30 s.
@@ -259,7 +274,7 @@ export async function appelerIa(requete: RequeteIa): Promise<ResultatIa> {
         body: JSON.stringify({
           model: fournisseur.model,
           messages,
-          max_tokens: MAX_TOKENS_IA,
+          max_tokens: maxTokens,
           temperature: 0.4,
         }),
         signal: AbortSignal.timeout(timeoutMs),
@@ -269,7 +284,11 @@ export async function appelerIa(requete: RequeteIa): Promise<ResultatIa> {
         const data = (await res.json()) as ReponseChatCompletions;
         const contenu = data.choices?.[0]?.message?.content?.trim() ?? "";
         if (contenu.length > 0) {
-          return { markdown: contenu, fournisseur: fournisseur.id };
+          return {
+            markdown: contenu,
+            fournisseur: fournisseur.id,
+            ...(data.choices?.[0]?.finish_reason === "length" ? { tronque: true } : {}),
+          };
         }
         dernierStatut = 502;
         continue;
