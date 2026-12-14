@@ -7,12 +7,14 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Star,
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
-import type { FicheListItem, Matiere } from "@/lib/types";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { FicheDetail, FicheListItem, Matiere } from "@/lib/types";
+import AssistantGlobalSheet from "./AssistantGlobalSheet";
 import FicheCard from "./FicheCard";
 import MatiereIcon from "./MatiereIcon";
 import MatiereSheet from "./MatiereSheet";
@@ -46,6 +48,8 @@ export default function BibliothequeClient({
   const [favorisUniquement, setFavorisUniquement] = useState(false);
   const [tagActif, setTagActif] = useState<string | null>(null);
   const [sheetOuverte, setSheetOuverte] = useState(false);
+  const [assistantOuvert, setAssistantOuvert] = useState(false);
+  const fermerAssistant = useCallback(() => setAssistantOuvert(false), []);
   const [erreurAction, setErreurAction] = useState<string | null>(null);
 
   const matieresParId = useMemo(
@@ -193,6 +197,23 @@ export default function BibliothequeClient({
     setTagActif(null);
   }
 
+  function ajouterFicheCreee(fiche: FicheDetail) {
+    // La liste ne garde jamais contenu_md ni source_hash (poids minimal).
+    const item: FicheListItem = {
+      id: fiche.id,
+      user_id: fiche.user_id,
+      matiere_id: fiche.matiere_id,
+      titre: fiche.titre,
+      slug: fiche.slug,
+      resume: fiche.resume,
+      tags: fiche.tags,
+      favori: fiche.favori,
+      cree_le: fiche.cree_le,
+      mis_a_jour_le: fiche.mis_a_jour_le,
+    };
+    setToutesFiches((liste) => [item, ...liste]);
+  }
+
   async function basculerFavori(fiche: FicheListItem) {
     const suivant = !fiche.favori;
     setErreurAction(null);
@@ -228,32 +249,43 @@ export default function BibliothequeClient({
   return (
     <main className="mx-auto max-w-5xl px-4 pb-12 pt-4">
       {/* Barre de recherche instantanée + plein-texte serveur */}
-      <div className="relative">
-        <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-text-muted">
-          {rechercheEnCours ? (
-            <Loader2 className="h-[18px] w-[18px] animate-spin text-accent" aria-hidden="true" />
-          ) : (
-            <Search className="h-[18px] w-[18px]" aria-hidden="true" />
-          )}
-        </span>
-        <input
-          type="search"
-          value={recherche}
-          onChange={(e) => mettreAJourRecherche(e.target.value)}
-          placeholder="Rechercher un titre, un tag ou un concept…"
-          aria-label="Rechercher dans les fiches"
-          className="h-12 w-full rounded-2xl border border-border bg-surface pl-11 pr-12 text-[15px] text-text placeholder:text-text-muted/80 shadow-xs transition-colors focus:border-accent focus:outline-none"
-        />
-        {recherche ? (
-          <button
-            type="button"
-            onClick={() => mettreAJourRecherche("")}
-            aria-label="Effacer la recherche"
-            className="absolute inset-y-0 right-1 my-auto inline-flex h-11 w-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:text-text"
-          >
-            <X className="h-[18px] w-[18px]" aria-hidden="true" />
-          </button>
-        ) : null}
+      <div className="flex items-center gap-2">
+        <div className="relative min-w-0 flex-1">
+          <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-text-muted">
+            {rechercheEnCours ? (
+              <Loader2 className="h-[18px] w-[18px] animate-spin text-accent" aria-hidden="true" />
+            ) : (
+              <Search className="h-[18px] w-[18px]" aria-hidden="true" />
+            )}
+          </span>
+          <input
+            type="search"
+            value={recherche}
+            onChange={(e) => mettreAJourRecherche(e.target.value)}
+            placeholder="Rechercher un titre, un tag ou un concept…"
+            aria-label="Rechercher dans les fiches"
+            className="h-12 w-full rounded-2xl border border-border bg-surface pl-11 pr-12 text-[15px] text-text placeholder:text-text-muted/80 shadow-xs transition-colors focus:border-accent focus:outline-none"
+          />
+          {recherche ? (
+            <button
+              type="button"
+              onClick={() => mettreAJourRecherche("")}
+              aria-label="Effacer la recherche"
+              className="absolute inset-y-0 right-1 my-auto inline-flex h-11 w-11 items-center justify-center rounded-xl text-text-muted transition-colors hover:text-text"
+            >
+              <X className="h-[18px] w-[18px]" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={() => setAssistantOuvert(true)}
+          aria-label="Ouvrir l'assistant IA global"
+          title="Assistant IA : chercher ou ajouter une information"
+          className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-accent/40 bg-accent-soft text-accent transition-colors hover:bg-accent hover:text-accent-fg active:scale-95"
+        >
+          <Sparkles className="h-5 w-5" aria-hidden="true" />
+        </button>
       </div>
 
       {/* Ruban horizontal de matières */}
@@ -458,13 +490,25 @@ export default function BibliothequeClient({
             <p className="mx-auto mt-1.5 max-w-sm text-sm text-text-muted">
               Essayez un autre mot-clé ou retirez un filtre actif.
             </p>
-            <button
-              type="button"
-              onClick={reinitialiserFiltres}
-              className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-medium text-text transition-colors hover:bg-surface-hover"
-            >
-              Réinitialiser les filtres
-            </button>
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+              {recherche.trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setAssistantOuvert(true)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-accent-fg transition-opacity hover:opacity-92"
+                >
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  Demander à l&apos;assistant IA
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={reinitialiserFiltres}
+                className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border bg-surface px-4 text-sm font-medium text-text transition-colors hover:bg-surface-hover"
+              >
+                Réinitialiser les filtres
+              </button>
+            </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 lg:grid-cols-3">
@@ -479,6 +523,15 @@ export default function BibliothequeClient({
           </div>
         )}
       </section>
+
+      <AssistantGlobalSheet
+        ouvert={assistantOuvert}
+        onFermer={fermerAssistant}
+        matieres={matieres}
+        fiches={toutesFiches}
+        questionInitiale={recherche}
+        onFicheCreee={ajouterFicheCreee}
+      />
 
       {sheetOuverte ? (
         <MatiereSheet
