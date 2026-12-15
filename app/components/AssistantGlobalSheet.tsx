@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
+import "katex/dist/katex.min.css";
 import type { FournisseurIa } from "@/lib/ia";
 import type { PropositionPlacement } from "@/lib/ia-global";
 import type { MarkdownSegment } from "@/lib/markdown";
@@ -145,7 +146,9 @@ export default function AssistantGlobalSheet({
   const texteCourant = mode === "chercher" ? question : texteAjout;
   const longueurMax = mode === "chercher" ? LONGUEUR_MAX_QUESTION : LONGUEUR_MAX_TEXTE_AJOUT;
   const peutEnvoyer =
-    !chargement && (mode === "chercher" ? question.trim().length > 0 : texteAjout.trim().length >= 10);
+    !chargement &&
+    !applicationEnCours &&
+    (mode === "chercher" ? question.trim().length > 0 : texteAjout.trim().length >= 10);
 
   async function envoyer(e?: FormEvent) {
     e?.preventDefault();
@@ -352,7 +355,7 @@ export default function AssistantGlobalSheet({
                   ? "Ex. : quelle est la différence entre LIME et SHAP ?"
                   : "Collez ici le cours, la note ou le résumé à ranger…"
               }
-              disabled={chargement}
+              disabled={chargement || applicationEnCours}
               className="w-full resize-y rounded-xl border border-border bg-surface px-3.5 py-2.5 text-sm leading-snug text-text placeholder:text-text-muted focus:border-accent focus:outline-none disabled:opacity-60"
             />
             <div className="flex items-center justify-between gap-2">
@@ -602,6 +605,7 @@ export default function AssistantGlobalSheet({
                 type="button"
                 onClick={() => void appliquer()}
                 disabled={
+                  chargement ||
                   applicationEnCours ||
                   (destination === VALEUR_NOUVELLE && (!titreNouvelle.trim() || !matiereEffective))
                 }
