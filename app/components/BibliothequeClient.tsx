@@ -11,13 +11,16 @@ import {
   Star,
   X,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FicheDetail, FicheListItem, Matiere } from "@/lib/types";
-import AssistantGlobalSheet from "./AssistantGlobalSheet";
 import FicheCard from "./FicheCard";
 import MatiereIcon from "./MatiereIcon";
 import MatiereSheet from "./MatiereSheet";
+
+// Chunk séparé : embarque le CSS KaTeX (nécessaire aux formules du tiroir) sans alourdir le chargement initial de `/`.
+const AssistantGlobalSheet = dynamic(() => import("./AssistantGlobalSheet"));
 
 interface BibliothequeClientProps {
   matieresInitiales: Matiere[];
@@ -49,7 +52,13 @@ export default function BibliothequeClient({
   const [tagActif, setTagActif] = useState<string | null>(null);
   const [sheetOuverte, setSheetOuverte] = useState(false);
   const [assistantOuvert, setAssistantOuvert] = useState(false);
+  // Monté à la première ouverture seulement (chargement différé), puis conservé pour garder son état.
+  const [assistantMonte, setAssistantMonte] = useState(false);
   const fermerAssistant = useCallback(() => setAssistantOuvert(false), []);
+  const ouvrirAssistant = useCallback(() => {
+    setAssistantMonte(true);
+    setAssistantOuvert(true);
+  }, []);
   const [erreurAction, setErreurAction] = useState<string | null>(null);
 
   const matieresParId = useMemo(
@@ -124,7 +133,8 @@ export default function BibliothequeClient({
       controleur.abort();
       setRechercheEnCours(false);
     };
-  }, [recherche]);
+  // Relance la recherche plein texte quand la liste change (fiche créée) : le serveur peut la trouver via `contenu_md`.
+  }, [recherche, toutesFiches.length]);
 
   const fichesAffichees = useMemo(() => {
     const q = recherche.trim();
@@ -279,7 +289,7 @@ export default function BibliothequeClient({
         </div>
         <button
           type="button"
-          onClick={() => setAssistantOuvert(true)}
+          onClick={ouvrirAssistant}
           aria-label="Ouvrir l'assistant IA global"
           title="Assistant IA : chercher ou ajouter une information"
           className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-accent/40 bg-accent-soft text-accent transition-colors hover:bg-accent hover:text-accent-fg active:scale-95"
@@ -494,7 +504,7 @@ export default function BibliothequeClient({
               {recherche.trim() ? (
                 <button
                   type="button"
-                  onClick={() => setAssistantOuvert(true)}
+                  onClick={ouvrirAssistant}
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent px-4 text-sm font-medium text-accent-fg transition-opacity hover:opacity-92"
                 >
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -524,14 +534,16 @@ export default function BibliothequeClient({
         )}
       </section>
 
-      <AssistantGlobalSheet
-        ouvert={assistantOuvert}
-        onFermer={fermerAssistant}
-        matieres={matieres}
-        fiches={toutesFiches}
-        questionInitiale={recherche}
-        onFicheCreee={ajouterFicheCreee}
-      />
+      {assistantMonte ? (
+        <AssistantGlobalSheet
+          ouvert={assistantOuvert}
+          onFermer={fermerAssistant}
+          matieres={matieres}
+          fiches={toutesFiches}
+          questionInitiale={recherche}
+          onFicheCreee={ajouterFicheCreee}
+        />
+      ) : null}
 
       {sheetOuverte ? (
         <MatiereSheet
