@@ -115,6 +115,7 @@ tests/offline-cache.test.ts    tests unitaires Vitest pour lib/hors-ligne (versi
   - `public/sw.js` ne met **jamais** en cache les pages HTML authentifiées, `/api/*`, `/auth/*` ni `/schemas/*` : il pré-cache uniquement les assets statiques et la coquille vide `/hors-ligne` (plus ses chunks CSS/JS dont KaTeX), et bascule proprement vers `/hors-ligne?depuis=...` sur erreur réseau.
   - Le cache IndexedDB est **purgé automatiquement** à la déconnexion (`Nav.tsx`), sur `/connexion` (`ConnexionClient.tsx`) et sur toute réponse `401`/`403` de `/api/hors-ligne`.
 - **Photos brutes locales** : `/scans/` est ignoré par `.gitignore` et ne doit jamais être versionné ni poussé sur GitHub.
+- **Fiches personnelles** : `/fiches/*/` est ignoré par `.gitignore` (dépôt public) ; seul `fiches/README.md` est versionné. Les fiches se sauvegardent via `sync:fiches` / `sync:pull`, jamais via git.
 - **Base Supabase partagée** : tables strictement préfixées `rev_*`, aucune clé `service_role` dans Vercel ni dans le code web. Le script `supabase/schema.sql` est appliqué manuellement par l'utilisateur dans Supabase SQL Editor après substitution de `<email-autorise>`.
 - **Documentation** : mettre à jour `AGENTS.md` et `README.md` avant chaque commit.
 

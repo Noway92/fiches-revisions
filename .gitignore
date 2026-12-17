@@ -40,3 +40,6 @@ supabase/.temp/
 
 # Photos brutes locales (jamais versionnées)
 /scans/
+
+# Fiches personnelles : synchronisées avec Supabase (sync:fiches / sync:pull), jamais publiées sur ce dépôt public
+/fiches/*/

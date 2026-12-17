@@ -23,6 +23,8 @@ Exemples :
 - `fiches/physique/lois-de-newton.md`
 
 > Les fichiers `*.remote.md` (créés uniquement lors d'un conflit `sync:pull`), les fichiers cachés (`.gitkeep`) et `fiches/README.md` sont automatiquement ignorés par `sync:fiches`.
+>
+> **Confidentialité** : les sous-dossiers `fiches/<matiere-slug>/` sont ignorés par git (`.gitignore`) car le dépôt GitHub est public. Les fiches vivent uniquement sur votre PC et dans Supabase : on les sauvegarde avec `sync:fiches`, jamais avec `git push`.
 
 ---
 
